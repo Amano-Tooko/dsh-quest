@@ -1,0 +1,28 @@
+# dsh-quest
+
+> AI task execution & governance layer: gives any AI coding assistant a real task-execution lane.
+
+## What it does
+- `quest_run` — run one command in the background with a success criterion; machine-verified receipt comes back
+- `quest_plan` / `quest_dispatch` — multi-node pipelines (`---node: id---` blocks, `after:` deps, `when:` branches)
+- `quest_status` / `quest_log` — state snapshot / node log tail (do not poll)
+- `quest_probe` — 30 s diagnostic probe
+- `quest_spawn` — child conversation (DSH only) · `quest_notify` — ping the user · `quest_track` — register external work
+- plus: `quest_files`, `quest_cancel`, `quest_tell`, `quest_specify`, `quest_lit`, `quest_register_main`, `quest_register_role`, `quest_flip`
+
+## Install
+- any MCP client:
+  {"mcpServers":{"quest":{"command":"npx","args":["-y","dsh-quest-service"]}}}
+- or GUI wizard: `npx dsh-quest-service install`
+- data dir: `~/.dsh/quests/`; the service auto-starts on first use
+
+## Read first
+- README-MCP.md — non-DSH users: install, usage discipline, tool table
+- README.md — full guide · PLAN-TEMPLATE.md — node format · AGENTS.example.md — paste into AGENTS.md
+- dashboard: http://127.0.0.1:3110/dashboard
+
+## Usage contract
+1. commands expected > 1 min → `quest_run` with a `success` criterion
+2. multi-step work → `quest_plan` nodes (`---node: id---` format), `after:` for dependencies
+3. check progress with `quest_status` / `quest_log`; never poll from a shell
+4. trust only the quest receipt
