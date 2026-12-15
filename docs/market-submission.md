@@ -4,12 +4,12 @@
 
 ## 投稿内容（一个文件）
 
-文件名：`data/plugins/yunlong-wang11111__dsh-quest--dsh-plugin.yml`
+文件名：`data/plugins/Amano-Tooko__dsh-quest--dsh-plugin.yml`
 （monorepo 子包形式的命名规则：`<owner>__<repo>--<子包路径用横线连>`）
 
 ```yaml
-url: https://github.com/yunlong-wang11111/dsh-quest/tree/main/dsh-plugin
-name: yunlong-wang11111/dsh-quest#dsh-plugin
+url: https://github.com/Amano-Tooko/dsh-quest/tree/main/dsh-plugin
+name: Amano-Tooko/dsh-quest#dsh-plugin
 category: workflow
 description:
   en: 'Research pipeline orchestration: plan, dispatch, judge, auto-fix and notify long-running experiments, with WSL/Windows execution lanes, an HTTP dashboard and MCP tools.'
@@ -32,11 +32,11 @@ description:
 ## 投稿步骤
 
 1. **等仓库满 1 天**（CI 硬性检查，早投会被自动拒）
-2. 给 `yunlong-wang11111/dsh-quest` 加 `dsh-plugin` topic（网页：仓库首页 → About 右侧齿轮 → Topics）
+2. 给 `Amano-Tooko/dsh-quest` 加 `dsh-plugin` topic（网页：仓库首页 → About 右侧齿轮 → Topics）
 3. Fork `awesome-dsh-plugin/awesome-dsh-plugin`，把上面那个 YAML 文件加到 `data/plugins/`，提 PR（一个文件即可，README 由维护者脚本重新生成，**不要手工改 README**）
 4. 描述含 `: ` 时必须给整行加引号（YAML 会把冒号读成嵌套键）——上面的 YAML 已加
 
 ## 已知限制（投稿前想清楚）
 
 - **插件需要配套服务**：`dsh-plugin/` 只是客户端，工具调用 `http://127.0.0.1:3110`；服务没跑时工具会明确报"quest 服务不可达"。README 的快速上手有完整两步（起服务 + 装插件）。索引站只校验"能否用 `dsh plugin add` 安装"，这一点没问题，但用户装完只得到会报错的工具——**README 的第一屏必须把"先起服务"说清楚**。
-- **npm 名字 `dsh-quest` 已被占用**（v0.0.1，他人预留）。若要发布到 npm（客户端市场需要），得用别的名字，例如 `@yunlong-wang11111/dsh-quest` 或 `dsh-quest-runner`；同时要改 `cordis.patch.yml` 里的 `name` 字段与 `dsh.bundle` 指向。索引站不要求 npm，先上索引站更划算。
+- **npm 名字 `dsh-quest` 已被占用**（v0.0.1，他人预留）。若要发布到 npm（客户端市场需要），得用别的名字，例如 `@Amano-Tooko/dsh-quest` 或 `dsh-quest-runner`；同时要改 `cordis.patch.yml` 里的 `name` 字段与 `dsh.bundle` 指向。索引站不要求 npm，先上索引站更划算。

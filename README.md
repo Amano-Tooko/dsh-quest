@@ -1,6 +1,6 @@
 # dsh-quest —— AI 任务执行与治理层
 
-![version](https://img.shields.io/github/v/tag/yunlong-wang11111/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service)
+![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service)
 
 给任何 AI 编程助手（Claude Code / Codex / Cursor / DSH…）一条**任务执行车道**。你让 AI 跑一个 40 分钟的训练，它派单后就能接着干别的：命令在独立进程里跑，不占你的终端；跑完由机器按你定的判据核对（关键词 / 产物 / 指标），结果作为一条回执送回派单的那个会话；服务中途重启，没跑完的任务会被自动接管。模型只负责派单和验收。
 
@@ -28,16 +28,16 @@
 
 | 模块 | 功能 | 仓库 |
 |---|---|---|
-| paper-fetch-mcp | 论文全文 PDF（OA 优先+订阅机构路由+全文 txt） | [yunlong-wang11111/paper-fetch-mcp](https://github.com/yunlong-wang11111/paper-fetch-mcp) |
-| cae-lanes | CAE 仿真辅助（网格/TikZ 流程图/Abaqus-Comsol 接口/3D 结果在线查看） | [yunlong-wang11111/cae-lanes](https://github.com/yunlong-wang11111/cae-lanes) |
-| mcp-libre | docx↔pdf 文档转换（公式感知路由保真） | [yunlong-wang11111/mcp-libre](https://github.com/yunlong-wang11111/mcp-libre) |
-| qq-bridge-work | QQ 桥工作版（群→工作区映射/审批推送/晨报） | [yunlong-wang11111/qq-bridge-work](https://github.com/yunlong-wang11111/qq-bridge-work) |
+| paper-fetch-mcp | 论文全文 PDF（OA 优先+订阅机构路由+全文 txt） | [Amano-Tooko/paper-fetch-mcp](https://github.com/Amano-Tooko/paper-fetch-mcp) |
+| cae-lanes | CAE 仿真辅助（网格/TikZ 流程图/Abaqus-Comsol 接口/3D 结果在线查看） | [Amano-Tooko/cae-lanes](https://github.com/Amano-Tooko/cae-lanes) |
+| mcp-libre | docx↔pdf 文档转换（公式感知路由保真） | [Amano-Tooko/mcp-libre](https://github.com/Amano-Tooko/mcp-libre) |
+| qq-bridge-work | QQ 桥工作版（群→工作区映射/审批推送/晨报） | [Amano-Tooko/qq-bridge-work](https://github.com/Amano-Tooko/qq-bridge-work) |
 
 ### MCP 目录 / MCP Directory
 
-[![dsh-quest MCP server](https://glama.ai/mcp/servers/yunlong-wang11111/dsh-quest/badges/score.svg)](https://glama.ai/mcp/servers/yunlong-wang11111/dsh-quest)
+[![dsh-quest MCP server](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest/badges/score.svg)](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest)
 
-收录状态：[官方 MCP Registry](https://registry.modelcontextprotocol.io) 元数据已就绪（见 [`server.json`](server.json)）；[Glama](https://glama.ai/mcp/servers/yunlong-wang11111/dsh-quest)、[Smithery](https://smithery.ai)、[MCP Servers Directory](https://mcpservers.org) 提交中。在 Glama 目录页你可以：
+收录状态：[官方 MCP Registry](https://registry.modelcontextprotocol.io) 元数据已就绪（见 [`server.json`](server.json)）；[Glama](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest)、[Smithery](https://smithery.ai)、[MCP Servers Directory](https://mcpservers.org) 提交中。在 Glama 目录页你可以：
 
 - 在线浏览本服务器的全部工具列表与质量评分，**无需本地安装**即可先看再决定；
 - 用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线试跑工具。
@@ -133,7 +133,7 @@ Claude Code、Codex、ZCode 这类 agent 都自带后台执行（`run_in_backgro
 
 ```bash
 # 1. 启动服务（数据目录 ~/.dsh/quests/ 与令牌自动生成）
-git clone https://github.com/yunlong-wang11111/dsh-quest.git && cd dsh-quest
+git clone https://github.com/Amano-Tooko/dsh-quest.git && cd dsh-quest
 node server.mjs
 
 #    服务起来后：仪表盘 http://127.0.0.1:3110/dashboard

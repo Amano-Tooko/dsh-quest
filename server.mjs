@@ -2898,7 +2898,7 @@ function pkgVersion() {
   catch { return '0'; }
 }
 const QUEST_VERSION = pkgVersion();
-const QUEST_REPO = 'yunlong-wang11111/dsh-quest';
+const QUEST_REPO = 'Amano-Tooko/dsh-quest';
 let updateInfo = null; // {current, latest, notified} 挂到 /api/status
 function updateCheckStateFile() { return path.join(HOMEOverride, 'update-check-state.json'); }
 /** latest 是不是比 current 新：逐段比数字。本地领先于 GitHub 最新 Release 时（比如刚发版、Release 还没建）不算有更新。 */

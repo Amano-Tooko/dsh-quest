@@ -22,7 +22,7 @@
 ```bash
 npx @modelcontextprotocol/sdk publish-server \
   --server-json ./server.json \
-  --github-owner yunlong-wang11111 \
+  --github-owner Amano-Tooko \
   --github-repo dsh-quest
 ```
 

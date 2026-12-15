@@ -78,7 +78,7 @@ npx dsh-quest-service install
 想要 QQ 群交互（群→工作区映射、/q 命令、审批推送、晨报）需两件：
 
 1. **SnowLuma**（QQ 协议端，OneBot v11）：`github.com/SnowLuma/SnowLuma` 的 Releases 下载解压，`launcher.bat` 启动；
-2. **qq-bridge-work**（工作版桥）：`git clone https://github.com/yunlong-wang11111/qq-bridge-work && npm install`（fork 自 Derpyu520/qq-bridge，含自动换届/看护/防循环等工作版增强）。
+2. **qq-bridge-work**（工作版桥）：`git clone https://github.com/Amano-Tooko/qq-bridge-work && npm install`（fork 自 Derpyu520/qq-bridge，含自动换届/看护/防循环等工作版增强）。
 
 把本段交给你的 AI，它可自行完成安装与配置；人工安装同样适用。装好后在 quest 配置里设 `notify.kind=bridge` 指向桥（默认 `http://127.0.0.1:3100`）。
 
@@ -86,8 +86,8 @@ npx dsh-quest-service install
 
 | 工具 | 干什么 | 获取 |
 |---|---|---|
-| paper-fetch-mcp | 论文全文 PDF（Unpaywall OA+订阅机构 IP 路由+出版社墙情报+全文 txt 提取） | `github.com/yunlong-wang11111/paper-fetch-mcp` |
-| cae-lanes | CAE 仿真工具集（TikZ 学术流程图/mermaid 渲染/网格 refine/Abaqus-Comsol 接口） | `github.com/yunlong-wang11111/cae-lanes` |
+| paper-fetch-mcp | 论文全文 PDF（Unpaywall OA+订阅机构 IP 路由+出版社墙情报+全文 txt 提取） | `github.com/Amano-Tooko/paper-fetch-mcp` |
+| cae-lanes | CAE 仿真工具集（TikZ 学术流程图/mermaid 渲染/网格 refine/Abaqus-Comsol 接口） | `github.com/Amano-Tooko/cae-lanes` |
 | mcp-libre / office | 文档转换矩阵（docx↔pdf↔xlsx，公式感知路由保真） | 见各仓库 README |
 
 文献**检索**已内置（quest_lit：crossref/arxiv/openalex 一次 10-25 篇元数据）；上表是**全文获取**和领域工具。

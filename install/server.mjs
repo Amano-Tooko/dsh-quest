@@ -25,19 +25,19 @@ const COMPONENTS = [
   {
     id: 'paper', name: '论文全文下载 paper-fetch-mcp', lang: 'Python', size: '~20MB',
     desc: 'Unpaywall OA 优先 + 订阅机构 IP 路由 + 出版社墙情报 + 全文 txt 提取。',
-    repo: 'https://github.com/yunlong-wang11111/paper-fetch-mcp.git',
+    repo: 'https://github.com/Amano-Tooko/paper-fetch-mcp.git',
     deps: ['mcp', 'pymupdf'], kind: 'auto',
   },
   {
     id: 'cae', name: 'CAE 仿真辅助 cae-lanes', lang: 'Python', size: '~300MB',
     desc: '网格处理 / TikZ 学术流程图 / mermaid 渲染 / Abaqus-Comsol 接口 / 3D 结果查看。',
-    repo: 'https://github.com/yunlong-wang11111/cae-lanes.git',
+    repo: 'https://github.com/Amano-Tooko/cae-lanes.git',
     deps: ['mcp', 'playwright', 'numpy', 'matplotlib'], kind: 'auto',
   },
   {
     id: 'libre', name: '文档转换 mcp-libre', lang: 'Python', size: '~50MB',
     desc: 'docx↔pdf 公式感知路由（Word COM 优先保真）。前置：LibreOffice 或 MS Word。',
-    repo: 'https://github.com/yunlong-wang11111/mcp-libre.git',
+    repo: 'https://github.com/Amano-Tooko/mcp-libre.git',
     deps: ['mcp', 'pywin32'], kind: 'auto',
   },
   {
@@ -46,7 +46,7 @@ const COMPONENTS = [
     kind: 'manual',
     steps: [
       '① SnowLuma（QQ 协议端）：github.com/SnowLuma/SnowLuma 的 Releases 下载解压，launcher.bat 启动',
-      '② 桥：git clone https://github.com/yunlong-wang11111/qq-bridge-work && npm install',
+      '② 桥：git clone https://github.com/Amano-Tooko/qq-bridge-work && npm install',
       '③ quest 配置 notify.kind=bridge 指向桥（详见 quest README-MCP 通知通道节）',
     ],
   },
