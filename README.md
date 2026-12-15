@@ -53,7 +53,7 @@
 
 [![dsh-quest MCP server](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest/badges/score.svg)](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest)
 
-收录状态：[官方 MCP Registry](https://registry.modelcontextprotocol.io) 元数据已就绪（见 [`server.json`](server.json)）；[Glama](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest)、[Smithery](https://smithery.ai)、[MCP Servers Directory](https://mcpservers.org) 提交中。在 Glama 目录页你可以：
+收录状态：[官方 MCP Registry](https://registry.modelcontextprotocol.io) 已收录 `io.github.Amano-Tooko/dsh-quest`（见 [`server.json`](server.json)）；[Glama](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest)、[MCP Servers Directory](https://mcpservers.org) 已提交。在 Glama 目录页你可以：
 
 - 在线浏览本服务器的全部工具列表与质量评分，**无需本地安装**即可先看再决定；
 - 用 [MCP Inspector](https://glama.ai/mcp/inspector) 在线试跑工具。
