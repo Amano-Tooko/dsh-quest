@@ -1,5 +1,7 @@
 # dsh-quest —— AI 任务执行与治理层
 
+<!-- mcp-name: io.github.Amano-Tooko/dsh-quest -->
+
 ![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service)
 
 给任何 AI 编程助手（Claude Code / Codex / Cursor / DSH…）一条**任务执行车道**。你让 AI 跑一个 40 分钟的训练，它派单后就能接着干别的：命令在独立进程里跑，不占你的终端；跑完由机器按你定的判据核对（关键词 / 产物 / 指标），结果作为一条回执送回派单的那个会话；服务中途重启，没跑完的任务会被自动接管。模型只负责派单和验收。
