@@ -1,21 +1,22 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Amano-Tooko/dsh-quest",
-  "description": "AI task orchestration & governance layer (MCP + DSH): DAG pipelines, detached background processes, machine-verified acceptance, signed receipt routing, auto-fix, and a live dashboard. The agent delegates long commands and gets receipts instead of babysitting a terminal.",
+  "description": "AI task orchestration layer: DAG plans, background jobs, verified receipts, auto-fix, dashboard.",
   "repository": {
-    "url": "https://github.com/Amano-Tooko/dsh-quest"
+    "url": "https://github.com/Amano-Tooko/dsh-quest",
+    "source": "github"
   },
-  "version": "0.9.4",
+  "version": "0.9.5",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-quest-service",
-      "version": "0.9.4",
+      "version": "0.9.5",
       "transport": {
         "type": "stdio"
       },
-      "environment": [
+      "environmentVariables": [
         {
           "name": "QUEST_HOME",
           "description": "Data directory for quest ledgers, plans, logs and config (defaults to ~/.dsh/quests)",
