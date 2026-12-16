@@ -23,13 +23,16 @@
     "docs/",
     "PLAN-TEMPLATE.md",
     "README-MCP.md",
+    "README.en.md",
     "AGENTS.example.md",
     "bin/",
     "install/"
   ],
   "scripts": {
     "start": "node server.mjs",
-    "mcp": "node mcp-server.mjs"
+    "mcp": "node mcp-server.mjs",
+    "plan:lint": "node tools/plan-lint.mjs",
+    "agents:gen": "node tools/gen-agents-md.mjs"
   },
   "keywords": [
     "mcp",

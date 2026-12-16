@@ -8,6 +8,8 @@
 
 **English:** dsh-quest gives any MCP client a real task-execution lane: the agent delegates a long command, keeps working, and gets a machine-verified receipt back — instead of babysitting a terminal.
 
+English README: [README.en.md](README.en.md)
+
 ![quest 控制台：任务线与计划路线](assets/dashboard-tasks.png)
 
 ## 它能帮你做什么 / Highlights
@@ -264,6 +266,8 @@ handoff: |                   # 给 worker 的交接上下文（决定总结质�
 节点全程留痕的流程见图（每个节点都有回执，谁派的任务就回给谁）：
 
 ![plan 节点留痕流程](docs/plan-node-trace.png)
+
+写完 `plan.md` 可以用 `node tools/plan-lint.mjs plan.md` 自检（缺 `success` / 未知 `after` / 依赖成环 → 报错）。
 
 ## 重启服务前必读（2026-09-14 实测） / Before restarting
 

@@ -45,6 +45,9 @@ npx dsh-quest-service install
 4. 派出的任务只认 quest 回执，不重复盯梢。
 ```
 
+不想手抄的话：`node tools/gen-agents-md.mjs` 会在当前目录生成 `AGENTS.md`（已存在时加 `--force` 才覆盖）。
+写完 `plan.md` 可以先自检：`node tools/plan-lint.mjs plan.md`（缺 `success` / 未知 `after` / 依赖成环 / `when` 语法可疑 → 报错；缺 `handoff` / `expect_minutes` → 只告警）。
+
 ## 工具速览
 
 | 工具 | 用途 |
