@@ -261,6 +261,10 @@ handoff: |                   # 给 worker 的交接上下文（决定总结质�
 
 完整字段说明与五段科研流水（生成→训练→后处理→评估→可视化）标准骨架见 [PLAN-TEMPLATE.md](PLAN-TEMPLATE.md)；设计取舍（为什么不用现成工作流引擎、判定器与冻结策略怎么定的）见 [docs/DESIGN.md](docs/DESIGN.md)。
 
+节点全程留痕的流程见图（每个节点都有回执，谁派的任务就回给谁）：
+
+![plan 节点留痕流程](docs/plan-node-trace.png)
+
 ## 重启服务前必读（2026-09-14 实测） / Before restarting
 
 **杀掉 quest 会连带杀死 Windows 车道的任务。** quest 用 fd 持有 stdio 派发的 Windows 子进程被放在 job object 里（libuv 的 KILL_ON_JOB_CLOSE 语义），父进程一死子进程立刻消失——实测确认（父进程被杀后 1.5 秒，子进程已不存在）。
