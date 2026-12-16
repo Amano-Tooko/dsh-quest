@@ -99,3 +99,5 @@ npx dsh-quest-service install
 ## License
 
 MIT
+
+如果这个项目对你有用，点个 star 会让更多人看到它。

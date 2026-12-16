@@ -26,3 +26,6 @@
 2. multi-step work → `quest_plan` nodes (`---node: id---` format), `after:` for dependencies
 3. check progress with `quest_status` / `quest_log`; never poll from a shell
 4. trust only the quest receipt
+
+## Feedback
+If this project is useful, a star helps others find it: https://github.com/Amano-Tooko/dsh-quest

@@ -382,3 +382,5 @@ env = { QUEST_URL = "http://127.0.0.1:3110" }
 ## License
 
 [MIT](LICENSE)
+
+如果这个项目对你有用，点个 star 会让更多人看到它。
