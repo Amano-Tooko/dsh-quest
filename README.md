@@ -1,23 +1,66 @@
-# dsh-quest —— AI 任务执行与治理层
+# dsh-quest
 
 <!-- mcp-name: io.github.Amano-Tooko/dsh-quest -->
 
-![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service)
+<p align="center">
+  <img src="assets/dashboard-tasks.png" alt="dsh-quest 控制台" width="760">
+</p>
 
-**中文** · [English](README.en.md)
+<h3 align="center">给 AI 的任务工作流：能验收、能留痕</h3>
 
-给任何 AI 编程助手（Claude Code / Codex / Cursor / DSH…）一条**任务执行车道**。你让 AI 跑一个 40 分钟的训练，它派单后就能接着干别的：命令在独立进程里跑，不占你的终端；跑完由机器按你定的判据核对（关键词 / 产物 / 指标），结果作为一条回执送回派单的那个会话；服务中途重启，没跑完的任务会被自动接管。模型只负责派单和验收。
+<p align="center">
+给任何 MCP 客户端（Claude Code / Codex / Cursor / DSH…）一条任务执行车道：命令在后台独立进程里跑，<br>
+跑完由机器按你定的判据核对，回执送回派单的会话；服务重启也会接着跑。
+</p>
 
-**English:** dsh-quest gives any MCP client a real task-execution lane: the agent delegates a long command, keeps working, and gets a machine-verified receipt back — instead of babysitting a terminal.
+<p align="center">
+  <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
+  <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
+  <a href="https://www.npmjs.com/package/dsh-quest-service">npm</a> &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md">架构</a> &nbsp;·&nbsp;
+  <a href="PLAN-TEMPLATE.md">任务线格式</a>
+</p>
 
-![quest 控制台：任务线与计划路线](assets/dashboard-tasks.png)
+<p align="center">
+  <sub>
+    <strong>简体中文</strong> ·
+    <a href="README.en.md">English</a>
+  </sub>
+</p>
 
-## 它能帮你做什么 / Highlights
+[![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver) ](https://github.com/Amano-Tooko/dsh-quest/releases) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service)
 
-- **长任务不占终端**：训练、仿真、编译在后台进程里跑，对话回合不被挂死，会话退出进程也不死
-- **成没成由机器说了算**：派单时写明成功判据（关键词 / 产物新鲜度 / 指标阈值），结束时强制核对，不靠模型自述
-- **多节点流水线自动流转**：`after:` 串依赖、`when:` 做条件分支；代码还没写完也能先立"意图节点"占位
-- **回执找对人**：谁派的活回给谁，主对话不再被无关通知灌满
+---
+
+## 它能帮你做什么
+
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <strong>1. 长任务不占终端</strong><br><br>
+      训练、仿真、编译在后台独立进程跑，对话回合不被挂死，会话退出进程也不死。
+    </td>
+    <td width="50%" valign="top">
+      <strong>2. 成没成，机器说了算</strong><br><br>
+      派单时写死 success 判据（关键词 / 产物 / 指标），结束时强制执行——不听模型自述。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>3. 多节点任务线</strong><br><br>
+      <code>after</code> 串依赖、<code>when</code> 做条件分支；意图节点可以在代码没写之前先立上画布。
+    </td>
+    <td width="50%" valign="top">
+      <strong>4. 回执找对人 + 控制台</strong><br><br>
+      谁派的活回给谁；控制台有任务线路线图、正在跑什么、每个节点的状态 / 判定 / 耗时，点开就是日志。
+    </td>
+  </tr>
+</table>
+
+---
+
+## 更多能力 / Highlights
+
 - **多 Agent 协作有章法**：子对话并行推进大阶段、失败自动修复（带预算）、控制台画板随时可查
 - **实验账本与环境指纹**：每次终态自动记一条（命令 / 车道 / 解释器版本 + git HEAD / 判定），append-only，翻会话也能查"试过什么、结果如何"
 - **运行中守护**：`watch_rules` 盯 NaN/OOM（可配击杀）、`progress_minutes` 进度推送、五级判定 + 超时护栏

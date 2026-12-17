@@ -1,19 +1,64 @@
-# dsh-quest — AI task execution & governance layer
+# dsh-quest
 
-**English** · [中文](README.md)
+<p align="center">
+  <img src="assets/dashboard-tasks.png" alt="dsh-quest console" width="760">
+</p>
 
-Give any AI coding assistant (Claude Code / Codex / Cursor / DSH…) a **task-execution lane**. Ask the agent to run a 40-minute training job: it dispatches the task and keeps working. The command runs in a detached process (your terminal is free); when it finishes, the machine checks your success criterion (keyword / artifact / metric) and sends the verdict back as a receipt to the session that dispatched it. If the service restarts mid-run, unfinished tasks are picked up again. The model only dispatches and accepts; it does not babysit the terminal.
+<h3 align="center">A task workflow for AI: verified, traceable</h3>
 
-MCP-only guide: [README-MCP.md](README-MCP.md)
+<p align="center">
+Give any MCP client (Claude Code / Codex / Cursor / DSH…) a task-execution lane: commands run in a detached background process,<br>
+the machine checks your success criterion when they finish, and a receipt goes back to the session that dispatched the task.
+</p>
 
-![quest console: task line](assets/dashboard-tasks.png)
+<p align="center">
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
+  <a href="https://www.npmjs.com/package/dsh-quest-service">npm</a> &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp;
+  <a href="PLAN-TEMPLATE.md">Plan format</a>
+</p>
 
-## Highlights
+<p align="center">
+  <sub>
+    <strong>English</strong> ·
+    <a href="README.md">简体中文</a>
+  </sub>
+</p>
 
-- **Long tasks off your terminal** — training, simulation and builds run as detached processes; the chat turn is never blocked, and the process survives the session exiting.
-- **Machine-verified acceptance** — declare the success criterion up front (keyword / artifact freshness / metric threshold); the judge enforces it at the end instead of trusting the model's self-report.
-- **Multi-node pipelines** — `after:` for dependencies, `when:` for conditional branches; draft "intent nodes" let you declare work before the code exists.
-- **Receipts go to the right session** — whoever dispatched a task gets its receipt; the main conversation is not flooded with unrelated notifications.
+[![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=version&sort=semver)](https://github.com/Amano-Tooko/dsh-quest/releases) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service)
+
+---
+
+## What it gives you
+
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <strong>1. Long tasks off your terminal</strong><br><br>
+      Training, simulation and builds run in detached background processes — the chat turn is never blocked, and the process survives the session exiting.
+    </td>
+    <td width="50%" valign="top">
+      <strong>2. Machine-verified acceptance</strong><br><br>
+      Declare the success criterion up front (keyword / artifact / metric); the judge enforces it at the end instead of trusting the model's self-report.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>3. Multi-node pipelines</strong><br><br>
+      <code>after</code> for dependencies, <code>when</code> for conditional branches; intent nodes let you declare work before the code exists.
+    </td>
+    <td width="50%" valign="top">
+      <strong>4. Receipts to the right session + console</strong><br><br>
+      Whoever dispatched a task gets its receipt; the console shows the task roadmap, what is running, and each node's status / verdict / duration.
+    </td>
+  </tr>
+</table>
+
+---
+
+## More highlights
+
 - **Multi-agent collaboration** — spawned child conversations push large stages with a bounded brief contract; failed nodes get a budgeted minimal `auto_fix`.
 - **Experiment ledger & environment fingerprint** — every terminal state appends a record (command, lane, interpreter version + git HEAD, verdict); query "what did we try, what came out" after any page flip.
 - **Runtime guards** — `watch_rules` watch NaN/OOM (optional kill), `progress_minutes` pushes progress, five-level verdict, timeout guard.
