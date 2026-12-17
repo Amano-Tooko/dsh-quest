@@ -1,8 +1,10 @@
 # dsh-quest — AI task execution & governance layer
 
+**English** · [中文](README.md)
+
 Give any AI coding assistant (Claude Code / Codex / Cursor / DSH…) a **task-execution lane**. Ask the agent to run a 40-minute training job: it dispatches the task and keeps working. The command runs in a detached process (your terminal is free); when it finishes, the machine checks your success criterion (keyword / artifact / metric) and sends the verdict back as a receipt to the session that dispatched it. If the service restarts mid-run, unfinished tasks are picked up again. The model only dispatches and accepts; it does not babysit the terminal.
 
-中文文档：[README.md](README.md) · MCP-only guide: [README-MCP.md](README-MCP.md)
+MCP-only guide: [README-MCP.md](README-MCP.md)
 
 ![quest console: task line](assets/dashboard-tasks.png)
 
