@@ -270,15 +270,17 @@ server.tool(
   [
     '点名用户（QQ）：由你决定何时打扰人——只在需要人拍板/确认/汇报重要结果时用。',
     '收尾汇报自动通知；中途节点成败用户已静音（nodeEvents:false）。60 秒冷却。',
+    '⚠️ 主对话调用请传 sessionId=自己的 DSH 会话 id（session-…）：MCP 通道不注入调用者身份，不传 sessionId 会按"来源未标识"兜底转交主对话，不会直达用户。',
   ].join(' '),
   {
     message: z.string().describe('给用户的话（≤800 字）：要什么决策/确认什么/结果一句话。'
       + '首行必须带来源标签：ZCode/GLM 等外部 harness 加 "[zx] "，DSH 会话加 "[dsh] "'
       + '（2026-10-17 立：用户在 QQ 要一眼分清谁在说话）'),
     ws: z.string().optional().describe('工作区绝对路径（缺省=当前会话 cwd）'),
+    sessionId: z.string().optional().describe('调用者的会话 id（session-…）。主对话点名必传——服务端靠它确认你是主对话；不传会被当"来源未标识"兜底转交主对话。'),
   },
   async (a) => {
-    const r = await q('POST', `/api/notify?ws=${encodeURIComponent(a.ws || a.cwd || '')}`, { message: a.message });
+    const r = await q('POST', `/api/notify?ws=${encodeURIComponent(a.ws || a.cwd || '')}`, { message: a.message, sessionId: a.sessionId || undefined });
     return r.error ? fail(r) : ok(r);
   },
 );
