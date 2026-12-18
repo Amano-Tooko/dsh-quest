@@ -490,6 +490,42 @@ function readTail(file, bytes = 4096) {
   } catch { return ''; }
 }
 
+/** 判据证据读取（2026-12-18）：关键词/完成标记不能只看日志尾 4KB——
+ *  完成证据常出现在几十上百行构建/上传输出之前，tail-only 会把正常任务判 suspect
+ *  （setup-test-build：Ran 36 tests OK 被后面 ~240 行 python -m build 输出挤出窗口）。
+ *  读最多 maxBytes 的全文；超过时保留头 25% + 尾 75%（尾部通常更相关）并在中间注明截断。 */
+function readLogEvidence(file, maxBytes = 8 * 1024 * 1024) {
+  try {
+    const size = fs.statSync(file).size;
+    const fh = fs.openSync(file, 'r');
+    try {
+      if (size <= maxBytes) {
+        const buf = Buffer.alloc(size);
+        fs.readSync(fh, buf, 0, size, 0);
+        return decodeLogBuf(buf);
+      }
+      const headLen = Math.floor(maxBytes * 0.25);
+      const tailLen = maxBytes - headLen;
+      const head = Buffer.alloc(headLen);
+      const tail = Buffer.alloc(tailLen);
+      fs.readSync(fh, head, 0, headLen, 0);
+      fs.readSync(fh, tail, 0, tailLen, size - tailLen);
+      return decodeLogBuf(head) + '\n[... 日志过大，中间截断（仅扫描头 ' + headLen + ' 字节 + 尾 ' + tailLen + ' 字节） ...]\n' + decodeLogBuf(tail);
+    } finally { fs.closeSync(fh); }
+  } catch { return ''; }
+}
+
+function decodeLogBuf(buf) {
+  let text = buf.toString('utf8');
+  if (text.includes('\uFFFD')) {
+    try {
+      const gbk = new TextDecoder('gbk').decode(buf);
+      if (!gbk.includes('\uFFFD')) text = gbk;
+    } catch {}
+  }
+  return text;
+}
+
 // ── 判定器（移植 python-manager checkTaskOutput，0 token）──────────────
 const FINISH_KEYWORDS = ['训练完成', '训练结束', '训练成功', '训练完毕', '训练已完成',
   'training complete', 'training finished', 'training done', 'finished', 'completed',
@@ -560,13 +596,16 @@ function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = 
   // 不设上界的话，后来别的运行产出的同名文件会满足老节点的判据 → 把被杀掉的任务也翻成成功（假阳性）。
   const endMs = endedAtMs != null ? endedAtMs + 120000 : Infinity;
   const tailLc = (logFile ? readTail(logFile, 4096) : '').toLowerCase();
+  // 2026-12-18：判据用全文证据（最多 8MB，头 25% + 尾 75%），不再只看尾部 4KB；
+  // 读不到时退回 tailLc。展示/摘要仍用 readTail 的尾部。
+  const hayLc = (logFile ? readLogEvidence(logFile) : '').toLowerCase() || tailLc;
 
   // ⓪ 设计内中止（2026-10-08 三件套之二）：脚本自检主动早退（stdout 打 *_ABORTED / *_GEOM_BAD /
   // FAILFAST: 标记行——手册既有惯例 S23_ABORTED/V5_GEOM_BAD/SIMLIB_GEOM_BAD）是设计内行为。
   // 判 'aborted' 终态：不算 suspect、不触发修复器、不走产物宽限复核——此前被混进
   // success-claim-failed 污染 suspect 信号（用户 2026-10-07 反馈"自检主动中止被判 suspect"）。
   {
-    const mAb = tailLc.match(/(?:^|\n)[ \t]*(?:failfast[ \t]*[:\uff1a]|[a-z][a-z0-9_]*_(?:aborted|geom_bad))(?=[ \t]*[:\uff1a \r\n]|$)[^\n]*/);
+    const mAb = hayLc.match(/(?:^|\n)[ \t]*(?:failfast[ \t]*[:\uff1a]|[a-z][a-z0-9_]*_(?:aborted|geom_bad))(?=[ \t]*[:\uff1a \r\n]|$)[^\n]*/);
     if (mAb) return { verdict: 'aborted', via: 'fail-fast', detail: mAb[0].trim().slice(0, 140) };
   }
 
@@ -575,7 +614,7 @@ function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = 
   //    解析不出任何可校验条件（纯白话）时 total=0，自动退回下面的通用路径，零回归。
   const claims = parseSuccessClaims(node.success);
   if (claims.total > 0) {
-    const r = checkClaims(claims, { tail: tailLc, artifacts: artifacts.filter((f) => f.mtimeMs <= endMs), metrics: logFile ? extractMetrics(logFile) : {}, startMs, cwd: node.cwd || '' });
+    const r = checkClaims(claims, { tail: hayLc, artifacts: artifacts.filter((f) => f.mtimeMs <= endMs), metrics: logFile ? extractMetrics(logFile) : {}, startMs, cwd: node.cwd || '' });
     if (r.failures.length) {
       return { verdict: 'suspect', via: 'success-claim-failed', detail: r.failures.map((f) => f.why).join('；').slice(0, 300), claims: r };
     }
@@ -587,17 +626,17 @@ function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = 
   }
 
   // ② 未声明判据：与旧版完全一致的通用兜底
-  if (FINISH_KEYWORDS.some((k) => tailLc.includes(k.toLowerCase()))) return { verdict: 'ok', via: 'finish-keyword' };
+  if (FINISH_KEYWORDS.some((k) => hayLc.includes(k.toLowerCase()))) return { verdict: 'ok', via: 'finish-keyword' };
   // 2026-10-22：项目自定义完成标记行（CE_PROBE3_OK / VERIFY35_DONE 这类全大写 *_OK/DONE/PASS/SUCCESS
   // 独立行）。通用词表覆盖不到各项目的标记惯例——10-21 的 89 个 no-output 假报里 32 个日志尾
   // 就带着这类标记。tailLc 已 toLowerCase，正则按小写写；标记后必须紧跟行尾/冒号/感叹号，
   // 排除 "xxx_ok but failed" 这类否定语境。
   // 2026-12-01：标记后面允许跟 `n=1000 secs=1296` 这类 key=value 汇总（仍拒绝 "xxx_ok but failed"）。
   //     此前要求标记后紧跟行尾，D3SEP_OK n=1000 … / DR_TRAIN_OK tag=dr1 … 两条实跑正常的节点被判 no-output。
-  if (/(?:^|\n)[ \t]*[a-z][a-z0-9_]{2,40}_(?:ok|done|pass(?:ed)?|success)(?=[ \t]*(?:[\r\n:!]|$)|[ \t]+[a-z0-9_]+=[^\s])/.test(tailLc))
+  if (/(?:^|\n)[ \t]*[a-z][a-z0-9_]{2,40}_(?:ok|done|pass(?:ed)?|success)(?=[ \t]*(?:[\r\n:!]|$)|[ \t]+[a-z0-9_]+=[^\s])/.test(hayLc))
     return { verdict: 'ok', via: 'finish-marker' };
   // WSL 节点的包装器会在日志尾写 EXIT_CODE:<n>——那是真实退出码，比「产物新鲜」更硬
-  const ec = tailLc.match(/exit_code:\s*(\d+)/);
+  const ec = hayLc.match(/exit_code:\s*(\d+)/);
   if (ec) {
     if (ec[1] === '0') return { verdict: 'ok', via: 'exit-code-0' };
     return { verdict: 'crashed', via: `exit-code-${ec[1]}` };
@@ -850,7 +889,7 @@ function writeProgress(wsKey, stateIn) {
 function extractMetrics(logFile) {
   try {
     const size = fs.statSync(logFile).size;
-    const buf = Buffer.alloc(Math.min(64 * 1024, size));
+    const buf = Buffer.alloc(Math.min(1024 * 1024, size)); // 2026-12-18: 64KB → 1MB（尾部）
     const fh = fs.openSync(logFile, 'r');
     fs.readSync(fh, buf, 0, buf.length, Math.max(0, size - buf.length));
     fs.closeSync(fh);
@@ -1289,13 +1328,13 @@ async function handleNodeExit(wsKey, node, ctx) {
     if (j.verdict === 'suspect' && j.via === 'success-claim-failed') {
       const claims = parseSuccessClaims(node.success);
       const graceMs = CFG.judge && Number.isFinite(CFG.judge.graceMs) ? CFG.judge.graceMs : 30000;
-      if (claims.artifacts.length > 0 && graceMs > 0) {
+      if ((claims.artifacts.length > 0 || claims.keywords.length > 0) && graceMs > 0) {
         await new Promise((r) => setTimeout(r, graceMs));
         try {
           const j2 = judge(node, codeEff == null ? 0 : codeEff, runSec, logFile);
           if (j2.verdict === 'ok') {
-            j = { ...j2, via: `${j2.via}（宽限复核:30s 后产物落盘）` };
-            log(`宽限复核翻案 ${node.id}: 后台产物落盘，suspect→ok`);
+            j = { ...j2, via: `${j2.via}（宽限复核:${Math.round(graceMs / 1000)}s 后）` };
+            log(`宽限复核翻案 ${node.id}: 后台产物/日志落盘，suspect→ok`);
           }
         } catch {}
       }
