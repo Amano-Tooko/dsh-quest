@@ -2,6 +2,13 @@
 
 从 README 抽出的历史版本更新记录。
 
+## v0.9.7（2026-12-18）
+
+- `dsh-quest-mcp --help` / `--version`：直接打印后退出（此前空转等 stdio，无输出）
+- `quest_notify` 新增可选 `sessionId`：MCP 通道不注入调用者身份，主对话点名需传自己的 session id，否则会被当“来源未标识”兜底转交主对话
+- 判定器改为扫描全文日志证据（最多 8MB，头 25% + 尾 75%），不再只看尾部 4KB；指标尾读 64KB→1MB；宽限复核也覆盖关键词判据
+- README 增术语表；README-MCP 补非 DSH 客户端的 workerBackend / fixerBackend 配置说明
+
 ## v0.9.5 新增（2026-12-04，发布整理：npm 包补齐许可证与容器配置）
 
 - **版本号统一读 `package.json`**：`server.mjs` 的版本此前硬编码 `0.8.5`——`/api/ping` 与 `/api/status` 自报的版本一直不对，更新检查也会把已装的新版当成“有更新”。现在与 `mcp-server.mjs` 一样读 `package.json`；更新检查只在 GitHub 最新 Release 比本地新时才提醒
