@@ -103,6 +103,19 @@
 - [架构说明 docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [设计取舍 docs/DESIGN.md](docs/DESIGN.md)
 - [更新日志 CHANGELOG.md](CHANGELOG.md)
 
+## 术语
+
+| 词 | 意思 |
+|---|---|
+| 任务线 / plan | `plan.md` 里的一串节点，`after` 串依赖、`when` 做分支 |
+| 节点 / node | 任务线里的一步：命令 + success 判据 |
+| 判据 / success | 机器能核对的成功条件：关键词 / 产物 / 指标 |
+| 判定 / verdict | 跑完的机器结论：ok / crashed / timeout / suspect / aborted |
+| 回执 / receipt | 节点终态通知，按 by 署名送回派单的会话 |
+| 门禁 / gate | 危险或可疑命令挂起、等人确认 |
+| 工人 / worker | 执行节点的那一步（也可以是子对话） |
+| 账本 / ledger | 工作区的 append-only 事件记录 |
+
 [![dsh-quest MCP server](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest/badges/score.svg)](https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest)
 官方 MCP Registry 已收录 `io.github.Amano-Tooko/dsh-quest`。
 

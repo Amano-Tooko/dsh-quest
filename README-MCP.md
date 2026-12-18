@@ -33,6 +33,24 @@ npx dsh-quest-service install
 
 首次调用时 quest 服务自动拉起并常驻（`~/.dsh/quests/`），无需手工建服务或守护。数据目录可用环境变量 `QUEST_HOME` 自定义。
 
+### 非 DSH 客户端：worker / fixer 后端默认是 `dsh`
+
+`workerBackend` / `fixerBackend` 内置默认都是 `dsh`——没装 DSH 的机器上，任务照常执行和判定，但"收尾总结 / 失败自动修复"两个后端不会工作。在 `~/.dsh/quests/quest-config.json` 里改成别的即可（也可以设 `off` 关掉）：
+
+- `workerBackend`: `dsh`（默认） | `openai` | `cli` | `off`
+- `fixerBackend`: `dsh`（默认） | `cli` | `off`
+
+```jsonc
+{
+  "workerBackend": "openai",
+  "summarizer": { "baseUrl": "https://api.deepseek.com/v1", "apiKey": "...", "model": "deepseek-chat" },
+  "fixerBackend": "cli",
+  "fixer": { "command": "claude -p" }
+}
+```
+
+详见 `backends.mjs` 注释。
+
 ## ★ 采用纪律（重要——贴到你的 AGENTS.md / CLAUDE.md）
 
 工具装上 ≠ 会被用。把下面这段粘进你的项目规则文件，模型才会自觉走车道：
