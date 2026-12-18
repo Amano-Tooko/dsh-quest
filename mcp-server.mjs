@@ -312,9 +312,8 @@ server.tool(
 server.tool(
   'quest_lit',
   [
-    '文献检索：一次调用拿 10-25 篇的 标题/作者/年份/venue/摘要（≤700字/篇）——替代 web_search+web_fetch 手爬（一个调研子代理曾爬 376 次，¥1.4）。',
-    '三源：arxiv（预印本）；crossref（SCI 主力：Elsevier/Springer/Wiley/IEEE/MDPI 等 DOI 元数据）；openalex（全覆盖，带被引数）。',
-    '找创新点打法：同一检索词 2-3 源各搜一次 → 圈定候选 → 只对最关键 1-2 篇再 fetch 全文。只读外部 API，不入账本。',
+    '工具指引（已不做检索）：quest 不再内置文献检索——与 paper-fetch-mcp 的 paper_search 重复，统一归 paper-fetch-mcp。',
+    '调用本工具会返回同样的指引文本：用 paper-fetch-mcp 的 paper_search / paper_fetch / paper_fetch_url / paper_fetch_many。',
   ].join(' '),
   {
     query: z.string().describe('检索词（英文效果最好）'),
@@ -322,8 +321,16 @@ server.tool(
     limit: z.number().optional().describe('1-25，缺省 10'),
   },
   async (a) => {
-    const r = await q('GET', `/api/lit?q=${encodeURIComponent(a.query)}&source=${a.source || 'arxiv'}&limit=${a.limit || 10}`);
-    return r.error ? fail(r) : ok(r);
+    // 2026-12-18：文献检索统一归 paper-fetch-mcp；quest_lit 改为工具指引（不再调 /api/lit）。
+    return ok([
+      'quest_lit 已下线：quest 不再内置文献检索（与 paper-fetch-mcp 的 paper_search 重复），请改用 paper-fetch-mcp（MCP）：',
+      '  · paper_search(query, limit, source="crossref"|"openalex") —— 搜论文元数据（标题/作者/年份/venue/DOI）',
+      '  · paper_fetch(doi) —— 按 DOI 下 PDF（OA 优先，可提取全文 txt）',
+      '  · paper_fetch_url(url) —— 直链下载（arXiv / 机构库）',
+      '  · paper_fetch_many(dois) —— 批量，最多 200 条',
+      '没装的话：pip install paper-fetch-mcp（或 uvx paper-fetch-mcp）；配置见 https://github.com/Amano-Tooko/paper-fetch-mcp',
+      '说明：quest_lit 本来也没有本地文件查找功能——它只做上面的三源在线检索。本地文件搜索请用你环境里的搜索工具。',
+    ].join('\n'));
   },
 );
 

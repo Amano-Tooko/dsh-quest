@@ -75,7 +75,7 @@ npx dsh-quest-service install
 | `quest_status` / `quest_log` | 全景状态 / 节点日志尾（不轮询） |
 | `quest_probe` | 30 秒白名单诊断探针 |
 | `quest_notify` / `quest_track` | 点名用户 / 外部任务登记 |
-| `quest_lit` | 文献检索（crossref/arxiv/openalex，一次 10-25 篇元数据） |
+| `quest_lit` | 已下线，改为工具指引 → 指向 paper-fetch-mcp 的 `paper_search` / `paper_fetch` |
 
 完整节点格式与判据语法见 `PLAN-TEMPLATE.md`（quest_plan 工具描述内亦有精简版）。
 
@@ -111,7 +111,7 @@ npx dsh-quest-service install
 | cae-lanes | CAE 仿真工具集（TikZ 学术流程图/mermaid 渲染/网格 refine/Abaqus-Comsol 接口） | `github.com/Amano-Tooko/cae-lanes` |
 | mcp-libre / office | 文档转换矩阵（docx↔pdf↔xlsx，公式感知路由保真） | 见各仓库 README |
 
-文献**检索**已内置（quest_lit：crossref/arxiv/openalex 一次 10-25 篇元数据）；上表是**全文获取**和领域工具。
+文献**检索 + 全文获取**统一归 `paper-fetch-mcp`（`paper_search` 搜元数据、`paper_fetch` 按 DOI 下全文）。quest 不再内置文献检索（`quest_lit` 只返回一段指引，不联网）。
 
 ## 与 DSH 的关系
 
