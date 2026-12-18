@@ -6,11 +6,15 @@
   <img src="assets/dashboard-tasks.png" alt="dsh-quest 控制台" width="760">
 </p>
 
-<h3 align="center">给 AI 的任务工作流：能验收、能留痕</h3>
+<h3 align="center">dsh-quest — 给 AI 的任务工作流</h3>
 
 <p align="center">
 给任何 MCP 客户端（Claude Code / Codex / Cursor / DSH…）一条任务执行车道：命令在后台独立进程里跑，<br>
 跑完由机器按你定的判据核对，回执送回派单的会话；服务重启也会接着跑。
+</p>
+
+<p align="center">
+  <sub>也可以搜：AI 任务队列 · AI 后台任务 · MCP workflow · long-running agent tasks · task orchestration</sub>
 </p>
 
 <p align="center">

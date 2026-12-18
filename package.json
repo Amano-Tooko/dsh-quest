@@ -3,7 +3,7 @@
   "version": "0.9.6",
   "license": "MIT",
   "type": "module",
-  "description": "quest——AI 任务执行与治理层：plan 依赖链/判定回执/守护重试/画板。DSH 插件形态（本仓库原用途）；跨 agent 分发见 bin 入口 dsh-quest-mcp（npx 即用，本体自动拉起）。",
+  "description": "dsh-quest — AI 任务工作流：给 AI 的后台任务、DAG 任务线、机器判据验收、回执、自动修复、控制台（MCP，跨客户端可用）",
   "mcpName": "io.github.Amano-Tooko/dsh-quest",
   "bin": {
     "dsh-quest-mcp": "bin/dsh-quest-mcp.mjs"
@@ -41,7 +41,12 @@
     "agent",
     "pipeline",
     "judge",
-    "cron"
+    "cron",
+    "ai-task-workflow",
+    "background-jobs",
+    "long-running-tasks",
+    "task-orchestration",
+    "workflow-engine"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

@@ -4,11 +4,15 @@
   <img src="assets/dashboard-tasks.png" alt="dsh-quest console" width="760">
 </p>
 
-<h3 align="center">A task workflow for AI: verified, traceable</h3>
+<h3 align="center">dsh-quest — a task workflow for AI</h3>
 
 <p align="center">
 Give any MCP client (Claude Code / Codex / Cursor / DSH…) a task-execution lane: commands run in a detached background process,<br>
 the machine checks your success criterion when they finish, and a receipt goes back to the session that dispatched the task.
+</p>
+
+<p align="center">
+  <sub>Also search: AI task queue · background jobs · MCP workflow · long-running agent tasks · task orchestration</sub>
 </p>
 
 <p align="center">
