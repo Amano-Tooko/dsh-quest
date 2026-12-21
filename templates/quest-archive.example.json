@@ -1,0 +1,8 @@
+{
+  "_doc": "复制到工作区根改名 quest-archive.json；groups 的 key 是组 id，name 是显示名，dir 是相对工作区的输出目录。不需要多组时这个文件可以不建（默认只有一个组 out -> out/）。",
+  "groups": {
+    "bass": { "name": "贝斯组", "dir": "out/bass" },
+    "chord": { "name": "和弦组", "dir": "out/chord" },
+    "render": { "name": "工程组", "dir": "out/render" }
+  }
+}

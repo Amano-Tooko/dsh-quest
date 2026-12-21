@@ -2,6 +2,12 @@
 
 从 README 抽出的历史版本更新记录。
 
+## 未发布（Unreleased）
+
+- 文档 `docs/ARCHIVE.md` + 参考脚本 `tools/quest_archive.py`：产物流转（out → review → verified / rejected，INDEX 登记）与车道核对（文件 vs quest 账本，启发式）；独立脚本，不改服务、不重启
+- 模板 `templates/`：`PROJECT.md` 宪章、`handoff-smoke.md` 冒烟 handoff、`group-memory.md` 组共享记忆、`quest-archive.example.json` 组配置
+- `docs/GUIDE.md` 增「Windows 脚本编码高频坑」：stdout GBK → UnicodeEncodeError → `startup-failed`；驱动脚本需 `reconfigure(encoding="utf-8", errors="replace")` + `PYTHONIOENCODING=utf-8`
+
 ## v0.9.7（2026-12-18）
 
 - `dsh-quest-mcp --help` / `--version`：直接打印后退出（此前空转等 stdio，无输出）

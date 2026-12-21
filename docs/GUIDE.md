@@ -326,6 +326,28 @@ env = { QUEST_URL = "http://127.0.0.1:3110" }
 - 目前仅 Windows（taskkill 树杀、cmd /c 包装）；Linux/macOS 需替换进程管理部分
 - 经 `cmd /c` 派发的命令若含双引号段（嵌套引号、`$var`）会被 Windows 引号规则剥掉——命令请写成朴素形式（`python 脚本.py 参数`），复杂逻辑放进脚本文件
 
+## 排障：Windows 脚本编码（高频坑） / Troubleshooting: Windows encoding
+
+- **现象**：节点判 `startup-failed`（fast-exit），日志里是 `UnicodeEncodeError: 'gbk' codec can't encode character ...`。脚本一开头打印中文 / 进度符就崩，后续步骤一个没跑。
+- **原因**：Windows 上 Python 的 stdout 默认跟随控制台编码（GBK）；管道里输出 UTF-8 字符（中文替换符、emoji 等）会抛异常退出。
+- **做法**（写进驱动脚本开头，并给子进程 env 带 `PYTHONIOENCODING=utf-8`）：
+
+  ```python
+  import sys
+  try:
+      sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+      sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+  except Exception:
+      pass
+  ```
+
+- **顺带**：≥1 分钟的脚本要**同步干完再退出**并打印完成标记，别把活儿甩到后台自己秒退（否则判 `suspect/no-output`）。
+- **另**：工作区是中文路径时，命令里尽量只写 ASCII 相对路径的包装脚本，真路径放参数（quest 预检用 JS 正则抓第一个像脚本的 token，中文路径会被截断）。
+
+## 产物流转与车道核对（可选脚本） / Archive
+
+`out/ → 审核 → verified/` 的约定、`tools/quest_archive.py`（review / promote / reject / check）与模板见 [ARCHIVE.md](ARCHIVE.md)。这是独立参考实现，不改 quest 服务、不需要重启。
+
 ## 上架 / Listing
 
 本仓库可作为一个 DSH 插件收录到社区目录（awesome-dsh-plugin）：投稿材料、要求对照与已知限制见 [docs/market-submission.md](docs/market-submission.md)。

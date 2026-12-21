@@ -98,6 +98,8 @@
 ## 文档
 
 - [详细文档 docs/GUIDE.md](docs/GUIDE.md) —— 架构 / 功能 / 手动安装 / 通知出口 / 任务线格式 / 跨 Agent / 安全边界
+- [产物流转与车道核对 docs/ARCHIVE.md](docs/ARCHIVE.md) —— out/verified/rejected 约定、参考脚本 `tools/quest_archive.py`（review / promote / reject / check）
+- [工作区模板 templates/](templates/) —— PROJECT.md 宪章、冒烟 handoff、组共享记忆、组配置示例
 - [MCP 指南 README-MCP.md](README-MCP.md) —— 任意 MCP 客户端（Claude Code / Cursor / Codex …）的接入方式
 - [任务线格式 PLAN-TEMPLATE.md](PLAN-TEMPLATE.md)
 - [架构说明 docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [设计取舍 docs/DESIGN.md](docs/DESIGN.md)
