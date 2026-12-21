@@ -2,9 +2,9 @@
 export const CONFIG = {
   camera: { position: [0, 4, 20], fov: 40, target: [0, 1.2, 0] },
   tree: { height: 13.2, radius: 4.6, topY: 7.3, baseY: -5.9 },
-  needlesPerNode: 6,
-  cards: { count: 64, domainQuota: 2, seed: 20261225 },
-  ornaments: { balls: 150, lights: 240, gifts: 36, seed: 7 },
+  needlesPerNode: 5,
+  cards: { count: 48, domainQuota: 2, seed: 20261225 },
+  ornaments: { balls: 90, lights: 130, gifts: 22, seed: 7 },
 };
 
 export const VERDICT_LABEL = {

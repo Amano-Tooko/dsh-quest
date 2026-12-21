@@ -84,29 +84,3 @@ body {
 .wk-label { font-size: 8px; color: #8b7a55; margin-top: 2px; }
 .bc-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid #e3d3ad; font-size: 10px; color: #8d7c58; text-align: right; }
 .bc-dim { color: #8b7a55; }
-
-/* ── dark luxury theme overrides (match the reference video) ── */
-.bigcard {
-  background: linear-gradient(160deg, #0a1a13 0%, #122a20 100%);
-  color: #f3ecd6;
-  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7), 0 0 0 2px #d8b65a, 0 0 0 5px #0e2018, 0 0 0 7px #8a7035;
-}
-.bc-label { color: #c9a651; }
-.bc-domain { color: #ffe9a8; }
-.bc-ws { color: #8fa79a; }
-.bc-node { color: #f3ecd6; }
-.bc-chips { color: #cfd8c6; }
-.bc-summary {
-  color: #dfe9df;
-  background: rgba(255, 255, 255, 0.045);
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid rgba(201, 162, 74, 0.22);
-  max-height: 96px;
-}
-.kbadge i { background: #2a3a33; color: #d8e4dc; }
-.kbadge b { background: #2f6db8; }
-.wk-total { color: #a8b5a2; }
-.wk-label { color: #8fa79a; }
-.bc-foot { border-top: 1px solid rgba(201, 162, 74, 0.25); color: #9b8e6a; }
-

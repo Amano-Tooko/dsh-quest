@@ -81,33 +81,3 @@ export function makeCardTexture(node, domain) {
   tex.anisotropy = 4;
   return tex;
 }
-
-/** 树顶发光五角星（含光晕） */
-export function makeStarTexture() {
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = S; c.height = S;
-  const g = c.getContext('2d');
-  const rg = g.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
-  rg.addColorStop(0, 'rgba(255,244,205,0.95)');
-  rg.addColorStop(0.22, 'rgba(255,210,110,0.55)');
-  rg.addColorStop(0.55, 'rgba(255,180,60,0.14)');
-  rg.addColorStop(1, 'rgba(255,170,30,0)');
-  g.fillStyle = rg; g.fillRect(0, 0, S, S);
-  g.translate(S / 2, S / 2);
-  g.beginPath();
-  const spikes = 5, outer = 82, inner = 36;
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 === 0 ? outer : inner;
-    const a = -Math.PI / 2 + i * Math.PI / spikes;
-    g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  g.closePath();
-  const sg = g.createRadialGradient(0, 0, 2, 0, 0, outer);
-  sg.addColorStop(0, '#fffbe8'); sg.addColorStop(0.6, '#fff0b0'); sg.addColorStop(1, '#ffd45e');
-  g.fillStyle = sg; g.shadowColor = '#ffd45e'; g.shadowBlur = 20;
-  g.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
