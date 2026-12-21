@@ -2,6 +2,10 @@
 
 从 README 抽出的历史版本更新记录。
 
+## 未发布（Unreleased）
+
+- 🎄 彩蛋 `tree/`：quest 年度圣诞树 MVP —— 从本机 quest API 拉账本 → 数据驱动 3D 圣诞树（React 19 + R3F）；`npm run tree` 一键：数据 → dev；`?clean=1` 隐藏 HUD；空格炸开/归位；炸开后点卡片看节点大卡片（归属、判定、耗时、摘要、关键词徽章、每周柱状图）
+
 ## v0.9.8（2026-12-21）
 
 - `quest_lit` 退役为指引：不再内嵌 arXiv/Crossref/OpenAlex 检索，改为指向 paper-fetch-mcp 的 `paper_search` / `paper_fetch` 用法（README-MCP 同步）
