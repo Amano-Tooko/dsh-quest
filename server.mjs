@@ -3567,6 +3567,37 @@ const server = http.createServer(async (req, res) => {
       res.end(html);
       return;
     }
+    // 🎄 彩蛋：年度圣诞树（tree/ 是独立前端，构建产物在 tree/dist/；业务数据由用户本地生成，不在仓库里）
+    // 静态页与资源不含凭据/业务数据，放在令牌闸门之前；数据 JSON 由用户本地 build-tree-data.mjs 产出。
+    if (req.method === 'GET' && (u.pathname === '/tree' || u.pathname.startsWith('/tree/'))) {
+      if (u.pathname === '/tree') { res.writeHead(302, { location: '/tree/' }); res.end(); return; }
+      const distAbs = path.resolve(path.join(import.meta.dirname, 'tree', 'dist'));
+      const relRaw = u.pathname.slice('/tree/'.length);
+      let rel;
+      try { rel = decodeURIComponent(relRaw); } catch { res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }); res.end('bad path'); return; }
+      let file = path.resolve(distAbs, rel || 'index.html');
+      if (file !== distAbs && !file.startsWith(distAbs + path.sep)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }); res.end('forbidden'); return; }
+      try {
+        if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+        const body = fs.readFileSync(file);
+        const ext = path.extname(file).toLowerCase();
+        const mime = {
+          '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+          '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.wasm': 'application/wasm',
+          '.hdr': 'application/octet-stream', '.task': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2',
+          '.ttf': 'font/ttf', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8',
+        }[ext] || 'application/octet-stream';
+        res.writeHead(200, { 'content-type': mime, 'content-length': body.length, 'cache-control': ext === '.html' ? 'no-store' : 'public, max-age=3600' });
+        res.end(body);
+      } catch {
+        if (!path.extname(rel || 'index.html')) {
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+          res.end('<!doctype html><meta charset="utf-8"><title>🎄 年度圣诞树彩蛋</title><body style="background:#02120d;color:#e8c877;font:16px system-ui;padding:48px;line-height:1.9"><h1>🎄 年度圣诞树彩蛋还没搭好</h1><p>在仓库根目录执行：</p><pre style="background:#00000055;padding:16px;border-radius:10px">cd tree\nnpm install\nnpm run data   # 从本机 quest 服务生成 public/data（业务数据不会进仓库）\nnpm run build  # 生成 tree/dist</pre><p>然后回到 <a href="/tree/" style="color:#7dd3fc">/tree/</a>；录屏可用 <code>/tree/?clean=1</code>。</p></body>');
+        } else { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('not found'); }
+      }
+      return;
+    }
     if (req.headers['x-quest-token'] !== QUEST_TOKEN) return json(401, { error: 'unauthorized' });
     const ws = u.searchParams.get('ws') || lastActiveWs || '';
     const wsKey = wsKeyOf(ws);

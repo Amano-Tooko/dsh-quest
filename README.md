@@ -72,6 +72,17 @@
 - **通知出口 provider 无关**：Telegram / 钉钉 / 飞书 / 企业微信 / ntfy 的 webhook 模板
 - **17 个 MCP 工具，客户端中立**：Claude Code / Codex / ZCode / Cursor 都能用，quest 本体零模型依赖
 
+## 🎄 彩蛋：年度节点圣诞树（`tree/`）
+
+控制台右上角 **「🎄 圣诞树」** → http://127.0.0.1:3110/tree/ 。它把你**本机 quest 账本里的年度节点**长成一棵 3D 圣诞树：爆炸（`空格` 或手势）时点任意节点卡 → 同一张「大卡片」从点击处放大到画面正中（归属 → 当前节点 → 干了什么/输出 → 关键词 GitHub 徽章 → 每周实验节奏柱状图）；树收回时卡片沿原路缩回树里。录屏/展示可用 `/tree/?clean=1`（隐藏 HUD，只留 3D 场景）。
+
+源码、数据口径与复现步骤见 **[tree/README.md](tree/README.md)**。仓库只含源码与静态资源，**不含你的节点数据/构建产物**（已在 `.gitignore`）；克隆后需要自己生成数据并构建：
+
+```sh
+cd tree && npm install && npm run data && npm run build
+# 重启 quest 服务后打开 http://127.0.0.1:3110/tree/
+```
+
 ## 快速开始 / Quick Start
 
 - **非 DSH 用户（Claude Code / Cursor / ZCode 等任意 MCP 客户端）**：请看 **[README-MCP.md](README-MCP.md)**

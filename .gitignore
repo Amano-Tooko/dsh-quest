@@ -8,3 +8,7 @@ converge-state.json
 quest-autostart.vbs.startup-backup
 progress.md
 packages/mcp/node_modules/
+
+# 年度圣诞树彩蛋（tree/）：业务数据含节点摘要/工作区，只在本地生成，不进公开仓库；dist 为构建产物
+tree/public/data/
+tree/dist/
