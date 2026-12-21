@@ -2,8 +2,9 @@
 
 从 README 抽出的历史版本更新记录。
 
-## 未发布（Unreleased）
+## v0.9.8（2026-12-21）
 
+- `quest_lit` 退役为指引：不再内嵌 arXiv/Crossref/OpenAlex 检索，改为指向 paper-fetch-mcp 的 `paper_search` / `paper_fetch` 用法（README-MCP 同步）
 - 文档 `docs/ARCHIVE.md` + 参考脚本 `tools/quest_archive.py`：产物流转（out → review → verified / rejected，INDEX 登记）与车道核对（文件 vs quest 账本，启发式）；独立脚本，不改服务、不重启
 - `quest_archive.py` 软校验：`promote` / `reject` 需 `--by <sessionId>`，并与本工作区登记的主对话（converge-state.json 的 `mainSessionId`）比对；新增 `whoami` 查看/校验；未登记主对话时 warn 放行
 - 模板 `templates/`：`PROJECT.md` 宪章、`handoff-smoke.md` 冒烟 handoff、`group-memory.md` 组共享记忆、`quest-archive.example.json` 组配置
