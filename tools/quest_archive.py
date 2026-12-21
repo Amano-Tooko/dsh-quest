@@ -18,13 +18,15 @@
 用法：
   python tools/quest_archive.py status [--group G]
   python tools/quest_archive.py review <group> <file> <pass|fail> [--note ...] [--reviewer ...]
-  python tools/quest_archive.py promote <group> <file>
-  python tools/quest_archive.py reject <group> <file> [--reason ...]
+  python tools/quest_archive.py promote <group> <file> --by <主对话 sessionId>
+  python tools/quest_archive.py reject <group> <file> [--reason ...] --by <主对话 sessionId>
+  python tools/quest_archive.py whoami [--by <sessionId>]
   python tools/quest_archive.py check [--ledger PATH]
   （公共参数 --ws <工作区路径>，默认当前目录）
 
 注意：review 是审核员的动作（写 _review.json），promote / reject 是主对话（唯一归档人）的动作。
-工具不做权限强制（软约束）——靠角色纪律 + 单一写手。
+promote / reject 会用 --by 与工作区登记的主对话（converge-state.json 的 mainSessionId）比对——
+这是防误操作的软校验，不是安全边界（本地文件可改；真要硬起来需要服务端验身份）。
 """
 import argparse
 import json
@@ -138,7 +140,8 @@ def cmd_review(ws: Path, cfg: dict, gid: str, fname: str, verdict: str, note: st
     print(f"✅ {fname} → {verdict}" + (f"  （{note}）" if note else ""))
 
 
-def cmd_promote(ws: Path, cfg: dict, gid: str, fname: str):
+def cmd_promote(ws: Path, cfg: dict, gid: str, fname: str, by: str = ""):
+    require_main(ws, by)
     k, g = get_group(cfg, gid)
     out_dir = ws / g.get("dir", "out")
     src = out_dir / fname
@@ -157,7 +160,8 @@ def cmd_promote(ws: Path, cfg: dict, gid: str, fname: str):
     print(f"✅ {fname} → verified/ + INDEX 已登记")
 
 
-def cmd_reject(ws: Path, cfg: dict, gid: str, fname: str, reason: str):
+def cmd_reject(ws: Path, cfg: dict, gid: str, fname: str, reason: str, by: str = ""):
+    require_main(ws, by)
     k, g = get_group(cfg, gid)
     out_dir = ws / g.get("dir", "out")
     src = out_dir / fname
@@ -189,18 +193,64 @@ def ws_key(ws: Path) -> str:
     return drive + ("-" + "-".join(parts) if parts else "")
 
 
+def quest_home() -> Path:
+    """quest 的数据目录：优先 $QUEST_HOME，默认 ~/.dsh/quests（与服务端一致）。"""
+    return Path(os.environ.get("QUEST_HOME") or (Path.home() / ".dsh" / "quests"))
+
+
 def find_ledger(ws: Path):
-    home = Path.home()
-    cand = home / ".dsh" / "quests" / ws_key(ws) / "ledger.jsonl"
+    qdir = quest_home()
+    cand = qdir / ws_key(ws) / "ledger.jsonl"
     if cand.exists():
         return cand
-    # 宽松回退：按工作区名匹配
-    qdir = home / ".dsh" / "quests"
+    # 宽松回退：按工作区目录名匹配
     if qdir.exists():
         for d in qdir.iterdir():
             if d.is_dir() and d.name.endswith(ws.name) and (d / "ledger.jsonl").exists():
                 return d / "ledger.jsonl"
     return None
+
+
+def main_identity(ws: Path):
+    """返回 (mainSessionId, 来源)。读 converge-state.json；退而读 ledger 的 converge.main 事件。"""
+    key = ws_key(ws)
+    csf = quest_home() / "converge-state.json"
+    if csf.exists():
+        try:
+            st = json.loads(csf.read_text(encoding="utf-8"))
+            sid = (st.get(key) or {}).get("mainSessionId")
+            if sid:
+                return str(sid), "converge-state.json"
+        except Exception:
+            pass
+    lg = find_ledger(ws)
+    if lg and lg.exists():
+        try:
+            sid = None
+            for ln in lg.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    ev = json.loads(ln)
+                except Exception:
+                    continue
+                if ev.get("t") == "converge.main" and ev.get("sessionId"):
+                    sid = str(ev["sessionId"])
+            if sid:
+                return sid, str(lg)
+        except Exception:
+            pass
+    return None, ""
+
+
+def require_main(ws: Path, by: str):
+    """软校验：promote / reject 必须带 --by，且等于本工作区登记的主对话 sessionId。"""
+    main, src = main_identity(ws)
+    if not main:
+        print("[warn] 本工作区还没登记主对话（quest_register_main），无法校验 --by——先放行；建议先登记主对话。")
+        return
+    if not by:
+        raise SystemExit("⛔ promote / reject 需要 --by <主对话 sessionId>（本工作区登记的主对话：" + main + "）")
+    if by != main:
+        raise SystemExit(f"⛔ 不是本工作区登记的主对话：登记的是 {main}（{src}），你传的 --by 是 {by}")
 
 
 SKIP_DIRS = {"__pycache__", "node_modules", ".git", ".venv", ".hg", ".svn"}
@@ -278,6 +328,16 @@ def cmd_check(ws: Path, cfg: dict, ledger_arg=None, max_list=20, since_days=7):
         print(f"  {g.get('name', k)}: {len(files)} 文件 | {passed} 已通过 | {len(files) - passed} 未通过/待审")
 
 
+def cmd_whoami(ws: Path, by: str = ""):
+    main, src = main_identity(ws)
+    if not main:
+        print("本工作区还没有登记主对话（quest_register_main）。")
+    else:
+        print(f"主对话：{main}（来源：{src}）")
+        if by:
+            print("✅ --by 匹配主对话" if by == main else f"⛔ --by={by} 不是登记的主对话")
+
+
 def main():
     ap = argparse.ArgumentParser(description="quest 产物流转 + 车道核对（参考实现）")
     ap.add_argument("--ws", default=".", help="工作区路径（默认当前目录）")
@@ -293,14 +353,19 @@ def main():
     p.add_argument("--note", default="")
     p.add_argument("--reviewer", default=os.environ.get("USERNAME") or os.environ.get("USER") or "reviewer")
 
-    p = sub.add_parser("promote", help="主对话：通过审核的文件 → verified/ + INDEX")
+    p = sub.add_parser("promote", help="主对话：通过审核的文件 → verified/ + INDEX（需 --by 主对话 sessionId）")
     p.add_argument("group")
     p.add_argument("file")
+    p.add_argument("--by", default="", help="你的主对话 sessionId（与工作区登记的主对话校验）")
 
-    p = sub.add_parser("reject", help="主对话：不通过/被替换的文件 → rejected/")
+    p = sub.add_parser("reject", help="主对话：不通过/被替换的文件 → rejected/（需 --by 主对话 sessionId）")
     p.add_argument("group")
     p.add_argument("file")
     p.add_argument("--reason", default="")
+    p.add_argument("--by", default="", help="你的主对话 sessionId（与工作区登记的主对话校验）")
+
+    p = sub.add_parser("whoami", help="显示本工作区登记的主对话；带 --by 则校验是否匹配")
+    p.add_argument("--by", default="")
 
     p = sub.add_parser("check", help="车道核对：待审区的文件在 quest 账本里能否找到")
     p.add_argument("--ledger", default=None, help="显式指定 ledger.jsonl 路径")
@@ -318,9 +383,11 @@ def main():
     elif args.cmd == "review":
         cmd_review(ws, cfg, args.group, args.file, args.verdict, args.note, args.reviewer)
     elif args.cmd == "promote":
-        cmd_promote(ws, cfg, args.group, args.file)
+        cmd_promote(ws, cfg, args.group, args.file, args.by)
     elif args.cmd == "reject":
-        cmd_reject(ws, cfg, args.group, args.file, args.reason)
+        cmd_reject(ws, cfg, args.group, args.file, args.reason, args.by)
+    elif args.cmd == "whoami":
+        cmd_whoami(ws, args.by)
     elif args.cmd == "check":
         cmd_check(ws, cfg, args.ledger, args.max, args.since_days)
     else:

@@ -40,8 +40,9 @@
 ```sh
 python tools/quest_archive.py --ws <ws> status
 python tools/quest_archive.py --ws <ws> review  <group> <file> pass --note "指标 +0.02" --reviewer reviewer-A
-python tools/quest_archive.py --ws <ws> promote <group> <file>
-python tools/quest_archive.py --ws <ws> reject  <group> <file> --reason "对照组泄漏"
+python tools/quest_archive.py --ws <ws> promote <group> <file> --by <主对话 sessionId>
+python tools/quest_archive.py --ws <ws> reject  <group> <file> --reason "对照组泄漏" --by <主对话 sessionId>
+python tools/quest_archive.py --ws <ws> whoami [--by <sessionId>]
 python tools/quest_archive.py --ws <ws> check [--since-days 7] [--ledger PATH]
 ```
 
@@ -49,9 +50,21 @@ python tools/quest_archive.py --ws <ws> check [--since-days 7] [--ledger PATH]
 |---|---|---|
 | `status` | 任何人 | 列各组文件与审核状态（✅通过 / ❌不通过 / ⏳待审） |
 | `review` | 审核员 | 写 `<group dir>/_review.json`，只标记不改文件 |
-| `promote` | 主对话 | 要求已 `pass`；复制到 `verified/` 并追加 `verified/INDEX.md`（已存在则拒绝） |
-| `reject` | 主对话 | 移到 `rejected/` 并记一行 `rejected/INDEX.md`（重名自动加时间戳） |
+| `promote` | 主对话 | **需 `--by` 主对话 sessionId**；要求已 `pass`；复制到 `verified/` 并追加 `verified/INDEX.md`（已存在则拒绝） |
+| `reject` | 主对话 | **需 `--by`**；移到 `rejected/` 并记一行 `rejected/INDEX.md`（重名自动加时间戳） |
+| `whoami` | 任何人 | 显示本工作区登记的主对话；带 `--by` 校验是否匹配 |
 | `check` | 任何人 | **车道核对（启发式）**：待审文件的文件名 / 相对路径是否在 quest 账本里出现过 |
+
+### 主对话校验（软校验，不是安全边界）
+
+`promote` / `reject` 必须带 `--by <你的 sessionId>`，脚本会拿它和**本工作区登记的主对话**比对：
+
+- 主对话取 `$QUEST_HOME/converge-state.json`（默认 `~/.dsh/quests/converge-state.json`）里该工作区的 `mainSessionId`；没有就退读 `ledger.jsonl` 的 `converge.main` 事件。
+- 不匹配 / 没给 `--by` → 直接拒绝（exit 1）。
+- 本工作区还没登记主对话（`quest_register_main`）→ 打一行 warn 后放行（否则新工作区没法用）。
+- `whoami` 可以看登记的主对话是谁、`--by` 对不对得上。
+
+⚠️ 这是**防误操作**的软校验，不是安全边界：`--by` 是明文，本地文件可以改，真想绕过的人挡不住。要真正硬起来，需要让 quest 服务能验证调用者身份。
 
 ### 组配置（可选）
 
