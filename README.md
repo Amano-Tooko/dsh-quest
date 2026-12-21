@@ -103,7 +103,6 @@
 - [MCP 指南 README-MCP.md](README-MCP.md) —— 任意 MCP 客户端（Claude Code / Cursor / Codex …）的接入方式
 - [任务线格式 PLAN-TEMPLATE.md](PLAN-TEMPLATE.md)
 - [架构说明 docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [设计取舍 docs/DESIGN.md](docs/DESIGN.md)
-- 🎄 彩蛋：[tree/ 年度圣诞树](tree/) —— 用你自己的 quest 账本生成 3D 圣诞树（`cd tree && npm install && npm run tree`）
 - [更新日志 CHANGELOG.md](CHANGELOG.md)
 
 ## 术语
