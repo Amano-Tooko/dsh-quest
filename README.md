@@ -10,7 +10,7 @@
 
 <p align="center">
 给任何 MCP 客户端（Claude Code / Codex / Cursor / DSH…）一条任务执行车道：命令在后台独立进程里跑，<br>
-跑完由机器按你定的判据核对，DSH 定向收回执，Codex 按节点取结果；服务重启也会接着跑。
+跑完由机器按你定的判据核对，DSH 定向收回执，Codex 可按节点查结果或选择向原线程投递回执；服务重启也会接着跑。
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@
 - **运行中守护**：`watch_rules` 盯 NaN/OOM（可配击杀）、`progress_minutes` 进度推送、五级判定 + 超时护栏
 - **断点恢复**：机器重启后检测被腰斩的任务，可续跑（`resume_on_boot`）
 - **通知出口 provider 无关**：Telegram / 钉钉 / 飞书 / 企业微信 / ntfy 的 webhook 模板
-- **19 个 MCP 工具，客户端中立**：Claude Code / Codex / ZCode / Cursor 都能用，quest 本体零模型依赖
+- **20 个 MCP 工具，客户端中立**：Claude Code / Codex / ZCode / Cursor 都能用，quest 本体零模型依赖
 
 ## 🎄 彩蛋：年度节点圣诞树（`tree/`）
 
@@ -95,7 +95,7 @@ cd tree && npm install && npm run data && npm run build
 
 1. **装**：终端执行 `npx dsh-quest-service install`，按浏览器向导勾选组件。
    非 DSH 客户端（Claude Code / Cursor / Codex …）的 `mcpServers` 配置见 [README-MCP.md](README-MCP.md)。
-2. **确认连通**：在 AI 客户端的 MCP 工具列表里能看到 `quest_run`、`quest_plan`、`quest_log` 等 19 个工具。
+2. **确认连通**：在 AI 客户端的 MCP 工具列表里能看到 `quest_run`、`quest_plan`、`quest_log` 等 20 个工具。
 3. **跑一个最小任务**：建一个 `hello.py`（内容 `print("hello")`），然后对 AI 说：
 
    > 用 quest_run 跑 `python hello.py`，success 关键词 `hello`。

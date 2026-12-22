@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ROOT, startSandbox, ledgerOf } from './lib.mjs';
+
+const parent = randomUUID(), other = randomUUID(), worker = randomUUID();
+const fixture = `
+  const assert = require('node:assert/strict');
+  const args = process.argv.slice(1);
+  assert.equal(args[0], 'exec');
+  assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+  assert.equal(process.env.QUEST_TOKEN, undefined);
+  assert.equal(process.env.CODEX_THREAD_ID, undefined);
+  assert.ok(!args.join(' ').includes('PRIVATE'));
+  const prompt = require('node:fs').readFileSync(0, 'utf8');
+  assert.ok(prompt.includes('PRIVATE'));
+  const emit = o => console.log(JSON.stringify(o));
+  emit({type:'thread.started',thread_id:'${worker}'});
+  if (prompt.includes('HANG')) setTimeout(() => {}, 30000);
+  else if (prompt.includes('FAIL')) emit({type:'turn.failed'});
+  else if (!prompt.includes('EMPTY')) {
+    emit({type:'item.completed',item:{type:'agent_message',text:'verified fixture result'}});
+    process.stdout.write(JSON.stringify({type:'turn.completed'}));
+  }
+`;
+const port = 3198;
+const sb = await startSandbox({ name: 'worker-' + randomUUID(), port, extraConfig: {
+  workersEnabled: true, codexWorker: { command: [process.execPath, '-e', fixture, '--'] },
+  codexReceipts: { executable: 'missing-' + randomUUID() },
+} });
+const ws = sb.ws.ws;
+const client = new Client({ name: 'codex', version: '1' });
+async function call(name, args, error = false, threadId = parent) {
+  const r = await client.callTool({ name, arguments: args, _meta: { threadId } });
+  assert.equal(!!r.isError, error, r.content[0].text);
+  return JSON.parse(r.content[0].text);
+}
+try {
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(ROOT, 'mcp-server.mjs')],
+    env: { QUEST_HOME: sb.home, QUEST_TOKEN: sb.token, QUEST_URL: 'http://127.0.0.1:' + port } }));
+  assert.ok((await call('quest_capabilities', {})).spawnTargets.includes('codex'));
+  const req = { target: 'codex', ws, title: 'Verify', handoff: 'PRIVATE & echo test', requestId: randomUUID(), receipt: 'queue' };
+  await call('quest_spawn', { ...req, requestId: undefined }, true);
+  await call('quest_spawn', req, true, null);
+  await call('quest_spawn', { ...req, dispatchedBy: 'codex:' + other }, true);
+  await call('quest_spawn', { ...req, sandbox: 'workspace-write', requestId: randomUUID() }, true);
+  const run = await call('quest_spawn', req);
+  assert.deepEqual(await call('quest_spawn', req), run);
+  await call('quest_spawn', req, true, other);
+  const wait = r => call('quest_wait', { ws, node: r.nodeId, jobId: r.jobId, seconds: 10 });
+  const done = await wait(run);
+  assert.equal(done.status, 'completed', JSON.stringify(done));
+  assert.equal(done.codexWorker.threadId, worker);
+  assert.equal(done.by, 'codex:' + parent);
+  assert.equal(done.summary, 'verified fixture result');
+  assert.match(JSON.stringify(await call('quest_log', { ws, node: run.nodeId })), /verified fixture result/);
+  assert.equal((await call('quest_receipts', { ws })).items[0].jobId, run.jobId);
+  assert.deepEqual((await call('quest_receipts', { ws }, false, worker)).items, []);
+  for (const mode of ['FAIL', 'EMPTY', 'HANG']) {
+    const r = await call('quest_spawn', { ...req, handoff: 'PRIVATE ' + mode, requestId: randomUUID() });
+    if (mode === 'HANG') await call('quest_cancel', { ws, node: r.nodeId, jobId: r.jobId, reason: 'test' });
+    assert.equal((await wait(r)).status, mode === 'HANG' ? 'cancelled' : 'failed');
+  }
+  const history = ledgerOf(sb.home, ws);
+  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 4);
+  assert.doesNotMatch(JSON.stringify(history), /PRIVATE|spawn.created|notify.escalate/);
+  console.log('PASS independent worker, parent routing, report, read-only, retry, error, cancellation');
+} finally {
+  await client.close();
+  sb.stop();
+}

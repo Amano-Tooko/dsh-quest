@@ -31,8 +31,40 @@ node tools/install-codex.mjs
 
 - MCP 根据客户端名或 Codex 环境变量判定来源。可在 MCP 环境中设 `QUEST_CLIENT=codex` 强制启用，其他非空值禁用自动识别。派单优先用显式 `by`，否则用 `codex:<线程标识>` 或 `codex:local`。署名只用于记录来源，不能作为回调地址。
 - 单发和手动派发后保留 `ws` 和节点 ID。用 `quest_wait` 取结果，传 `seconds: 0` 立即读，默认等 10 秒，最多设 25 秒。`waitExpired` 不表示任务超时。`gate-pending` 表示等待审批。`terminal` 包含失败、跳过和取消，需结合状态、判定和产物验收。
-- Codex 不会被完成事件自动唤醒。DSH 的主对话、子对话和收敛通知仍由 DSH 管理。下方依赖主动回执的规则只适合已配置回执投递的客户端。
+- 默认用 `pull` 查询结果。需要回到原线程时，可按下文开启回执。DSH 会话路由独立。
 - 卸载本地插件可用 `codex plugin remove quest@dsh-quest-local` 和 `codex plugin marketplace remove dsh-quest-local`。仅在不再需要 MCP 时运行 `codex mcp remove quest`。
+
+### 原线程回执（可选）
+
+先调用 `quest_capabilities`。需要 `threadBound: true` 和 `codexWake: "opt-in-best-effort"`。这表示请求携带线程 UUID 且 Quest 支持投递，无法据此判断 Codex 端在线。MCP 按每次请求的 `_meta.threadId` 寻址，只有环境变量或手写署名时拒绝主动投递。共享本机 Quest 令牌的程序仍在同一信任范围内。
+
+在 `quest_plan`、`quest_dispatch` 或 `quest_run` 传 `receipt: "queue"` 向原线程排队，传 `"resume"` 还会尝试恢复线程，可能触发模型调用。自动下游继承计划设置。同线程手动派发省略 receipt 时继承计划，显式 `"pull"` 可关闭本次投递。单独给一个节点开启回执只覆盖该节点及其修复重试。
+
+Quest 服务进程需要能运行支持 `codex queue` 的 CLI，并能访问原线程所在的 Codex 服务。可在 quest-config.json 顶层的 `codexReceipts` 对象设置 `executable` 为可执行文件绝对路径，或用 `remote` 指向已有的可信本机 App Server（仅 ws://127.0.0.1:端口）。默认合并 3 秒内同一工作区、线程和模式的事件。`enabled: false` 暂停投递。改配置后等任务结束再重启 Quest。
+
+收到提醒后用 `quest_receipts({receiptId})` 查整批，省略 ID 返回当前线程最近 25 条。再用 `quest_wait` 核实 jobId、判定和修复状态。已运行的节点可查看 delivery。queued 仅表示入队，resume 为 failed 表示恢复失败。遇 uncertain 请先核对原线程，Quest 不会盲目重发。未收到提醒仍可按工作区和节点查询。运行 `node tests/codex-receipts.mjs` 可在隔离沙箱验证回执路由。
+
+### 派给独立的 Codex 工人
+
+需要用户明确授权委派，会消耗服务所在账户的 Codex 用量。检查 `quest_capabilities` 的 `spawnTargets` 包含 `codex`。下面的示例使用只读权限，工作区应为本机可信 Git 仓库，每次新任务生成新的 requestId。
+
+```js
+quest_spawn({
+  target: "codex",
+  ws: "C:/work/my-project",
+  title: "核对测试覆盖",
+  handoff: "只读检查重试测试是否覆盖重复提交，列出文件、证据和遗漏。",
+  requestId: "86621715-189c-40c7-a85e-2a82d3766d99",
+  receipt: "queue",
+  deadline_minutes: 30
+})
+```
+
+Quest 启动独立的 `codex exec` 线程，交接内容通过标准输入传递。工人不会继承主对话历史。传入同一 requestId 和原参数可安全取回派单结果。用 `quest_wait({ ws, node: nodeId, jobId })` 查看 `codexWorker.threadId` 和简报，用 `quest_log` 取报告（最多保留 32000 个字符），用带 jobId 的 `quest_cancel` 取消。完成代表 CLI 正常退出并交回报告，产物仍由主对话验收。服务重启丢失工人输出时标记 unknown，核实线程后再决定是否重派。
+
+需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。允许写入需要服务端 `codexWorker.allowWrite: true` 和本次 `sandbox: "workspace-write"`，默认只读。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
+
+省略 target 仍按 DSH 路径派发。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。运行 `node tests/codex-worker.mjs` 可离线验证。
 
 ## 安装
 
@@ -99,6 +131,7 @@ npx dsh-quest-service install
 | `quest_run` | 单发后台任务（命令+判据+超时+回执） |
 | `quest_plan` / `quest_dispatch` | 多节点计划（依赖链/条件分支/意图节点）与派发 |
 | `quest_capabilities` | 查询桥和服务能力、客户端署名与回执方式 |
+| `quest_receipts` | 查询当前 Codex 线程的回执和投递状态 |
 | `quest_wait` | 按工作区和节点 ID 取判定，不消费未读回执 |
 | `quest_status` / `quest_log` | 全景状态 / 节点日志尾（不轮询） |
 | `quest_probe` | 30 秒白名单诊断探针 |
@@ -143,7 +176,7 @@ npx dsh-quest-service install
 
 ## 与 DSH 的关系
 
-本包同时是 DSH（DeepSeek Harness）的插件形态仓库。DSH 用户按插件方式安装可获得额外能力（`quest_spawn` 派真子对话、自动换届等，依赖 DSH 会话 API）；MCP 形态对客户端中立，无 DSH 时这些 DSH 特有工具会给出明确指引。
+本包同时提供 DSH（DeepSeek Harness）插件。DSH 的多轮子对话和自动换届依赖 DSH 会话 API。显式选择 Codex 工人时无需连接 DSH。
 
 ## License
 

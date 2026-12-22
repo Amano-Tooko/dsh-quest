@@ -7,6 +7,8 @@
 //
 // 2026-09-08 P1-P3 实现。协议/会话能力复用今晚移植的 dsh-client-v2（0.1.2 @Remote 网关）。
 
+import { createCodexReceipts, validRoute, threadIdPattern } from './lib/codex-receipts.mjs';
+import { runCodexWorker } from './lib/codex-worker.mjs';
 import { dispatchOnce } from './lib/dispatch-receipt.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -230,6 +232,12 @@ function buildState(wsKey) {
       let e = l; if (!e) continue;
       if (!e.node) {
         state.lineEvents.push(e);
+        // Quick tasks also emit plan.created. They must not steal ownership of the real DAG.
+        if (e.t === 'plan.reloaded' || (e.t === 'plan.created' && !e.quick &&
+            !(e.nodes?.length === 1 && e.nodes[0]?.startsWith('quick-') && !e.planId))) {
+          state.planRoute = receiptRoute(e);
+          state.planId = e.planId;
+        }
         // quest 自己的记账事件（line.quiet/line.concluded）不算"工作区活动"——否则静默通知
         // 一推、活动时钟立刻被自己刷新，状态又变回"不静默"（实测踩到过）。
         // 2026-09-18：排除清单改前缀匹配——notify.*（converge/worker/fail-batch/escalate-revived）
@@ -256,9 +264,12 @@ function buildState(wsKey) {
       const n = state.nodes[e.node] ?? (CREATES_NODE ? (state.nodes[e.node] = { status: 'pending', events: [] }) : null);
       if (!n) { if (e.at) state.lastLineEventAt = e.at; continue; }   // 认不出所属节点的历史事件：只当活动，不建节点
       if (e.t === 'quick.dispatched' || e.t === 'node.dispatched' || e.t === 'node.preflight-failed') {
+        if (e.t === 'node.dispatched' || e.codexReceipt) n.codexReceipt = e.codexReceipt;
         if (e.dispatchedBy) n.by = String(e.dispatchedBy);
         else if (e.explicit) delete n.by;
       }
+      if (e.t === 'node.dispatched' && e.codexWorker) n.codexWorker = { title: e.title, sandbox: e.sandbox };
+      if (e.t === 'codex.started' && n.codexWorker) n.codexWorker.threadId = e.workerThreadId;
       n.events.push(e.t);
       n.lastEventAt = e.at;
       // 终态时间只认**第一次**（原始跑完的时刻）。重判会补一条 node.completed，若让它覆盖终点时间，
@@ -325,7 +336,7 @@ function nodeSnapshot(wsKey, id) {
     return declared ? { id, status: declared.draft ? 'draft' : 'pending' } : null;
   }
   const { status, by, startedAt, jobId, fixing, requestId, endedAt } = n;
-  const result = { id, status, by, startedAt, endedAt, jobId, fixing, requestId };
+  const result = { id, status, by, startedAt, endedAt, jobId, fixing, requestId, codexWorker: n.codexWorker, delivery: receipts.delivery(wsKey, jobId) };
   if (terminalStates.has(status) || status === 'frozen') {
     Object.assign(result, { verdict: n.verdict, via: n.via, exitCode: n.exitCode,
       runSeconds: n.runSeconds, detail: String(n.detail || n.judgeDetail || '').slice(0, 500),
@@ -354,11 +365,17 @@ function waitForNode(wsKey, id, seconds, res) {
   });
 }
 
+const codexWorkers = CFG.workersEnabled !== false && CFG.codexWorker?.enabled !== false;
+const receipts = createCodexReceipts({ append: appendEvent, config: CFG.codexReceipts, log });
+function receiptRoute(x) {
+  return { dispatchedBy: x?.dispatchedBy ?? x?.by, codexReceipt: x?.codexReceipt };
+}
 function appendEvent(wsKey, e) {
   const dir = dirOf(wsKey);
-  lastActiveWs = wsKey; // P3：任何活动都刷新"最近工作区"
+  if (e.t !== "notify.codex") lastActiveWs = wsKey; // 回执投递不切换工作区
   e.at = new Date().toISOString();
   fs.appendFileSync(path.join(dir, 'ledger.jsonl'), JSON.stringify(e) + '\n');
+  try { receipts.observe(wsKey, e); } catch (err) { log("Codex receipt:", err.message); }
   events.push({ ...e });
   wakeEventWaiters();
   if (nodeWaiters.size && e.node && (e.t === 'node.preflight-failed' || e.t === 'node.frozen' ||
@@ -1113,6 +1130,11 @@ function workerSessionsOf(wsKey) {
 }
 
 function dispatchJob(wsKey, node, body = {}) {
+  // Fixer retries and checkpoint recovery reuse the original execution owner.
+  if (!body.explicit && !body.dispatchedBy && !body.quick && !body.automatic) {
+    const previous = buildState(wsKey).nodes[node.id];
+    if (previous?.by?.startsWith('codex:')) body = { ...body, ...receiptRoute(previous) };
+  }
   return new Promise(async (resolve) => {
     // 2026-10-17 治理：worker 总结会话越权派单告警（放行不拦——但留痕+点名，fixer 重派不在告警范围）
     try {
@@ -1132,7 +1154,7 @@ function dispatchJob(wsKey, node, body = {}) {
     const pf = await preflight(node);
     if (pf) {
       releaseScriptLock(wsKey, node.id);
-      appendEvent(wsKey, { t: 'node.preflight-failed', node: node.id, requestId: body.requestId, dispatchedBy: body.dispatchedBy, error: pf.error });
+      appendEvent(wsKey, { t: 'node.preflight-failed', node: node.id, requestId: body.requestId, ...receiptRoute(body), quiet: node.quiet, error: pf.error });
       if (!node.quiet) nodeEventPush(wsKey, `[❌ 预检失败] ${node.id}\n${pf.error.slice(0, 300)}`).catch(() => {});
       pushInbox({ wsKey, node: node.id, verdict: 'preflight-failed' });
       resolve({ ok: false, kind: 'preflight-failed', error: pf.error });
@@ -1207,7 +1229,7 @@ function dispatchJob(wsKey, node, body = {}) {
       const ckW = findLatestCheckpoint(node.cwd || '.');
       child = spawn('cmd.exe', ['/c', node.command], { cwd: node.cwd || undefined, windowsHide: true, stdio: ['ignore', job.outFd, job.outFd], env: ckW ? { ...process.env, QUEST_RESUME_FROM: ckW.file } : process.env });
     }
-    appendEvent(wsKey, { t: 'node.dispatched', node: node.id, jobId, requestId: body.requestId, pid: child.pid, logTs, dispatchedBy: body.dispatchedBy || undefined, explicit: body.explicit || undefined });   // 派发者会话（失败上报点名回它）
+    appendEvent(wsKey, { t: 'node.dispatched', node: node.id, jobId, requestId: body.requestId, pid: child.pid, logTs, ...receiptRoute(body), quiet: node.quiet, explicit: body.explicit || undefined });   // 派发者会话（失败上报点名回它）
     // P4 进程树：同步 run 实例
     try {
       const runId = body?.runId || findRunId(wsKey, node.id);
@@ -1940,6 +1962,7 @@ async function maybeNotifyReceipt(wsKey, nodeId, runSec, summary) {
   // 成功没有。无署名的来源是常态：QQ 桥 /q派发 不带署名、插件未升级/未重启时派的任务、readopted 的旧任务。
   // 兜底规则：**人主动派的**（quick 单发，或手工 dispatch 的 plan 节点）→ 回执给登记主对话；
   // plan 链自动派发（纯 node.dispatched 无 explicit）→ 保持静默（收尾汇总覆盖，防轰炸）。
+  if (/^codex:/i.test(by)) return; // 仅由 Codex 回执队列投递，不能记录虚假的 DSH 送达。
   let via = 'signed';
   if (!by) {
     const mainSid = loadConvergeState()[wsKey]?.mainSessionId || '';
@@ -3219,7 +3242,7 @@ async function orchestrate(wsKey) {
       }
     }
     if (bad && !evOf(n.id).includes('node.frozen')) {
-      appendEvent(wsKey, { t: 'node.frozen', node: n.id, reason: `上游 ${bad} ${stOf(bad)}` });
+      appendEvent(wsKey, { t: 'node.frozen', node: n.id, ...state.planRoute, quiet: n.quiet, reason: `上游 ${bad} ${stOf(bad)}` });
       state.nodes[n.id] = state.nodes[n.id] ?? { status: 'pending', events: [] };
       state.nodes[n.id].status = 'frozen';
       state.nodes[n.id].detail = `上游 ${bad} ${stOf(bad)}`;
@@ -3235,7 +3258,7 @@ async function orchestrate(wsKey) {
       const pass = evalWhen(n.when, state);
       if (!pass) {
         if (!evOf(n.id).includes('node.skipped')) {
-          appendEvent(wsKey, { t: 'node.skipped', node: n.id, reason: `when 不成立：${n.when}` });
+          appendEvent(wsKey, { t: 'node.skipped', node: n.id, ...state.planRoute, quiet: n.quiet, reason: `when 不成立：${n.when}` });
           state.nodes[n.id] = state.nodes[n.id] ?? { status: 'pending', events: [] };
           state.nodes[n.id].status = 'skipped';
         }
@@ -3244,13 +3267,13 @@ async function orchestrate(wsKey) {
     }
     if (n.manual) {
       if (!evOf(n.id).includes('node.ready')) {
-        appendEvent(wsKey, { t: 'node.ready', node: n.id });
+        appendEvent(wsKey, { t: 'node.ready', node: n.id, ...state.planRoute, quiet: n.quiet });
         pushInbox({ wsKey, node: n.id, verdict: 'ready（等人工派发）' });
       }
       continue;
     }
     log('auto-dispatch:', n.id, '(after', n.after.join(','), n.when ? `, when: ${n.when}` : '', ')');
-    dispatchJob(wsKey, n).catch(() => {});
+    dispatchJob(wsKey, n, { ...state.planRoute, automatic: true }).catch(() => {});
     break;
   }
 
@@ -3561,7 +3584,7 @@ async function launchQuickRun(wsKey, node, extra = {}) {
       fs.writeFileSync(path.join(dir2, 'plan.md'), `# 任务线：快速单发-${String(extra.title || path.basename(String(node.cwd))).slice(0, 30)}\nworkspace: ${node.workspace || node.cwd}\n`, 'utf8');
     }
   } catch {}
-  appendEvent(wsKey, { t: 'plan.created', nodes: [node.id] });
+  appendEvent(wsKey, { t: 'plan.created', quick: true, nodes: [node.id] });
   acquireScriptLock(wsKey, node.id, node.command);   // 三件套之三：真正起跑才占锁（/api/run 已预检冲突）
   // 记下真正执行的命令：quick 节点不在 plan.md 里，账本若只留 id，事后无法审计或复现
   // （2026-09-14「假崩溃」事故里，第一件想确认的就是"我们到底把什么命令发出去了"）
@@ -3569,19 +3592,19 @@ async function launchQuickRun(wsKey, node, extra = {}) {
     t: 'quick.dispatched', node: node.id,
     command: String(node.command || '').slice(0, 4000), cwd: node.cwd, shell: node.shell || 'windows',
     success: String(node.success || ''), expectMinutes: node.expectMinutes ?? null,
-    dispatchedBy: extra.dispatchedBy || undefined,   // 派发者会话（失败上报点名回它，不猜"最新"）
+    ...receiptRoute(extra), requestId: extra.requestId, quiet: node.quiet,   // 派发者会话（失败上报点名回它，不猜"最新"）
   });
-  return dispatchJob(wsKey, node, { requestId: extra.requestId, dispatchedBy: extra.dispatchedBy });
+  return dispatchJob(wsKey, node, { quick: true, requestId: extra.requestId, ...receiptRoute(extra) });
 }
 
 function submitRunForConfirm(wsKey, node, b, cls) {
   const rec = {
     id: `rg-${nextSubmissionId()}`, wsKey, command: node.command, cwd: node.cwd,
     title: b.title || '', reason: String(b.reason || '').slice(0, 300), why: cls.why,
-    createdAt: Date.now(), status: 'pending', node, dispatchedBy: b.dispatchedBy, requestId: b.requestId,
+    createdAt: Date.now(), status: 'pending', node, ...receiptRoute(b), requestId: b.requestId,
   };
   runGate.pending.push(rec); saveRunGate();
-  appendEvent(wsKey, { t: 'gate.pending', node: node.id, gateId: rec.id, why: cls.why });
+  appendEvent(wsKey, { t: 'gate.pending', node: node.id, ...receiptRoute(b), requestId: b.requestId, gateId: rec.id, why: cls.why });
   pushInbox({ wsKey, node: node.id, verdict: 'gate-pending', gateId: rec.id });
   qqPush(wsKey, `[⏳ 等确认] ${node.id}\n命令：${node.command.slice(0, 200)}\nAI 理由：${rec.reason || '（未给）'}\n分级理由：${cls.why}\n回复 /q确认 ${rec.id} 执行；/q拒绝 ${rec.id} 作废；${runGateCfg.dayTimeoutMinutes} 分钟不回自动作废`.slice(0, 600)).catch(() => {});
   return rec;
@@ -3671,7 +3694,7 @@ const server = http.createServer(async (req, res) => {
     // 此前桥拿 /api/status 当探活（限 1.5 秒），而大工作区的 status 要算几秒，于是每次工具调用
     // 都被自己的探活挡住，报"服务正忙"（DSH 那边的指令投不出去）。
     if (req.method === 'GET' && u.pathname === '/api/ping') {
-      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true } });
+      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
     }
     // 2026-12-02 诊断端点：某工作区的会话索引（只读会话目录）长什么样——排查"上报没送到 / 翻页没归档到"时先看这里
     if (req.method === 'GET' && u.pathname === '/api/session-index') {
@@ -3687,6 +3710,20 @@ const server = http.createServer(async (req, res) => {
       });
     }
     // 单节点快照不消费 inbox，也不刷新 progress.md。只返回本次执行的判定。
+    if (req.method === 'GET' && u.pathname === '/api/codex-receipts') {
+      const threadId = u.searchParams.get('threadId');
+      const receiptId = u.searchParams.get('receiptId');
+      if (!threadIdPattern.test(threadId)) return json(400, { error: 'invalid-thread' });
+      const items = receipts.list(threadId, receiptId, u.searchParams.has('ws') ? wsKey : undefined);
+      const paths = new Map();
+      for (const item of items) {
+        if (!paths.has(item.wsKey)) {
+          try { paths.set(item.wsKey, parsePlan(fs.readFileSync(path.join(dirOf(item.wsKey), 'plan.md'), 'utf8')).meta.workspace); }
+          catch { paths.set(item.wsKey, null); }
+        }
+      }
+      return json(200, { items: items.map(item => ({ ...item, ws: paths.get(item.wsKey) })) });
+    }
     if (req.method === 'GET' && u.pathname === '/api/node') {
       const id = u.searchParams.get('node');
       if (!id || !u.searchParams.get('ws')) return json(400, { error: '缺少 ws/node' });
@@ -3755,7 +3792,7 @@ const server = http.createServer(async (req, res) => {
       for (const n of nodes) n.by ??= ''; // buildState 已在本次回放中记录署名
       return json(200, {
         asOf: new Date().toISOString(),   // 2026-09-23（kl P2）：快照时刻——汇总与实况赛跑时,消费方能自判新鲜度
-        plan: { workspace: plan.meta?.workspace || ws, title: plan.meta?.title || '', nodes, closedAt: state.closedAt || null, closedReason: state.closedReason || '' },
+        plan: { owner: state.planRoute?.dispatchedBy, codexReceipt: state.planRoute?.codexReceipt, planId: state.planId, workspace: plan.meta?.workspace || ws, title: plan.meta?.title || '', nodes, closedAt: state.closedAt || null, closedReason: state.closedReason || '' },
         line: {
           active: act.active.length, nodes: act.nodes.length, counts: act.counts, verdictBuckets,
           idleMinutes: act.idleMinutes, quietMinutes: act.quietMinutes,
@@ -3845,6 +3882,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && u.pathname === '/api/plan') {
       const body = await readBody(req);
+      if (!validRoute(body) || (body.codexReceipt && CFG.codexReceipts?.enabled === false)) {
+        return json(400, { error: 'invalid-or-disabled-codex-receipt' });
+      }
       const parsed = parsePlan(body.markdown || '');
       if (parsed.errors.length) return json(400, { ok: false, errors: parsed.errors });
       // 写入时预检（2026-09-22 用户内测提议）：command 里的 .py 脚本存在性 + py_compile，
@@ -3910,8 +3950,9 @@ const server = http.createServer(async (req, res) => {
       }
       fs.writeFileSync(planFile, mdOut, 'utf8');
       if (archived) appendEvent(wsKey, { t: 'plan.archived', file: path.basename(archived) });
-      appendEvent(wsKey, { t: fs.existsSync(path.join(dir, 'ledger.jsonl')) ? 'plan.reloaded' : 'plan.created', nodes: parsed.nodes.map((n) => n.id), ...(body.force === true ? { forced: true } : {}) });
-      return json(200, { ok: true, nodes: parsed.nodes.map((n) => n.id), workspace: ws, ...(warnings.length ? { warnings } : {}), ...(archived ? { archived: path.basename(archived) } : {}) });
+      const planId = crypto.randomUUID();
+      appendEvent(wsKey, { planId, ...receiptRoute(body), t: fs.existsSync(path.join(dir, 'ledger.jsonl')) ? 'plan.reloaded' : 'plan.created', nodes: parsed.nodes.map((n) => n.id), ...(body.force === true ? { forced: true } : {}) });
+      return json(200, { ok: true, planId, owner: body.dispatchedBy, codexReceipt: body.codexReceipt, nodes: parsed.nodes.map((n) => n.id), workspace: ws, ...(warnings.length ? { warnings } : {}), ...(archived ? { archived: path.basename(archived) } : {}) });
     }
     // P4：进程树查询
     if (req.method === 'GET' && u.pathname === '/api/runs') {
@@ -3925,6 +3966,9 @@ const server = http.createServer(async (req, res) => {
     // v0.3 门禁：白名单直通 / 白天挂起 QQ 确认 / 夜间自批（reason+额度）
     if (req.method === 'POST' && u.pathname === '/api/run') {
       const b = await readBody(req);
+      if (!validRoute(b) || (b.codexReceipt && CFG.codexReceipts?.enabled === false)) {
+        return json(400, { error: 'invalid-or-disabled-codex-receipt' });
+      }
       const scope = u.searchParams.get('ws') || b.cwd;
       if (b.requestId !== undefined && (!scope || !path.isAbsolute(scope))) {
         return json(400, { ok: false, error: 'requestId 需要绝对工作区路径' });
@@ -4018,7 +4062,7 @@ const server = http.createServer(async (req, res) => {
         appendEvent(rec.wsKey, { t: 'gate.approved', node: rec.node.id, gateId: rec.id });
         pushInbox({ wsKey: rec.wsKey, node: rec.node.id, verdict: 'gate-approved', gateId: rec.id });
         qqPush(rec.wsKey, `[✅ 已放行] ${rec.node.id}（${rec.id}）\n命令：${rec.command.slice(0, 200)}\n开始执行，照常走判定/总结/通知`.slice(0, 500)).catch(() => {});
-        const rA = await launchQuickRun(rec.wsKey, rec.node, { title: rec.title, dispatchedBy: rec.dispatchedBy, requestId: rec.requestId });
+        const rA = await launchQuickRun(rec.wsKey, rec.node, { title: rec.title, ...receiptRoute(rec), requestId: rec.requestId });
         if (rA && rA.ok === false) return json(200, { ok: false, action: 'preflight-failed', error: rA.error });
         return json(200, { ok: true, action: 'dispatched', nodeId: rec.node.id });
       }
@@ -4179,6 +4223,20 @@ const server = http.createServer(async (req, res) => {
       } catch (e) {
         return json(500, { ok: false, error: String(e?.message || e) });
       }
+    }
+    // Dedicated path so old servers cannot fall through to DSH session creation.
+    if (req.method === 'POST' && u.pathname === '/api/spawn/codex') {
+      const body = await readBody(req);
+      if (!codexWorkers) return json(403, { error: 'codex-worker-disabled' });
+      if (body.codexReceipt && CFG.codexReceipts?.enabled === false) return json(400, { error: 'codex-receipts-disabled' });
+      if (!u.searchParams.get('ws') || !path.isAbsolute(ws) || !wsKey || !body.requestId) {
+        return json(400, { error: 'codex-worker-requires-workspace-and-request-id' });
+      }
+      const dir = dirOf(wsKey);
+      const receipt = await dispatchOnce(dir, u.pathname, body, reply => runCodexWorker({
+        ws, wsKey, dir, body, config: CFG.codexWorker || {}, append: appendEvent, activeJobs, kill: killJobTree, reply,
+      }));
+      return json(receipt.code, receipt.body);
     }
     if (req.method === 'POST' && u.pathname === '/api/spawn') {
       const b = await readBody(req);
@@ -4901,6 +4959,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && u.pathname === '/api/dispatch') {
       const body = await readBody(req);
+      if (!validRoute(body) || (body.codexReceipt && CFG.codexReceipts?.enabled === false)) {
+        return json(400, { error: 'invalid-or-disabled-codex-receipt' });
+      }
       const scope = u.searchParams.get('ws');
       if (body.requestId !== undefined && (!scope || !path.isAbsolute(scope))) {
         return json(400, { ok: false, error: 'requestId 需要绝对工作区路径' });
@@ -4942,7 +5003,11 @@ const server = http.createServer(async (req, res) => {
         }
         // dispatchedBy 必须透传（2026-09-20 补洞：此处只传 runId，插件/QQ 桥带来的署名被丢弃——
         // plan 节点是主流用法，丢了署名等于署名回执制对正式任务全线失效）。
-        const r = await dispatchJob(wsKey, node, { runId: body.runId, requestId: body.requestId, dispatchedBy: body.dispatchedBy, explicit: true });
+        const owner = receiptRoute(body);
+        if (!owner.codexReceipt && body.inheritReceipt === true && owner.dispatchedBy === state.planRoute?.dispatchedBy && CFG.codexReceipts?.enabled !== false) {
+          owner.codexReceipt = state.planRoute?.codexReceipt;
+        }
+        const r = await dispatchJob(wsKey, node, { runId: body.runId, requestId: body.requestId, ...owner, explicit: true });
         return reply(200, { ...r, nodeId: node.id });
       });
       return json(receipt.code, receipt.body);
@@ -5198,6 +5263,8 @@ server.listen(CFG.port || 3110, '127.0.0.1', () => {
     for (const dir of fs.readdirSync(HOMEOverride, { withFileTypes: true })) {
       if (!dir.isDirectory()) continue;
       const wsKey = dir.name;
+      try { for (const e of readLedgerEvents(wsKey)) receipts.observe(wsKey, e, true); }
+      catch (err) { log('Codex 回执恢复失败', wsKey, err.message); }
       let state;
       try { state = buildState(wsKey); } catch { continue; }
       if (!state.plan) continue;
@@ -5209,6 +5276,12 @@ server.listen(CFG.port || 3110, '127.0.0.1', () => {
       for (const id of ids) {
         const n = state.nodes[id];
         if (n?.status !== 'running') continue;
+        if (n.codexWorker) {
+          // The old JSONL pipe is gone. Never guess success or start a duplicate worker.
+          appendEvent(wsKey, { t: 'node.judged', node: id, verdict: 'unknown', via: 'codex-turn', detail: '服务重启，工人状态未知，请先检查原线程和产物' });
+          appendEvent(wsKey, { t: 'node.failed', node: id });
+          continue;
+        }
         // 2026-09-22 修（piml 幽灵 mu6akfu5 复盘）：无 pid 的 running 节点以前被 continue 跳过——
         // 派发记录不完整（只有 gate/plan.created 事件）或 pid 字段丢失时，节点会在账本里永久挂
         // running：对账不管它、/api/cancel 的 fallback 只留痕不翻终态、sweep 反复写 cancel.fallback
@@ -5234,5 +5307,6 @@ server.listen(CFG.port || 3110, '127.0.0.1', () => {
         adoptOrphan(wsKey, node, n).catch((e) => log('再认领失败:', wsKey, id, e?.message));
       }
     }
-  } catch {}
+  } catch (err) { log('启动对账异常', err.message); }
+  receipts.recover();
 });
