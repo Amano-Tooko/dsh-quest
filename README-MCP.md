@@ -36,7 +36,7 @@ node tools/install-codex.mjs
 
 ### 可选的 Codex 岗位治理
 
-默认关闭。首次批准 main 后按工作区启用，DSH 登记独立。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
+默认关闭。首次批准 main 后按工作区启用，DSH 登记独立。支持 `codexDelegation` 的服务由主对话处理子岗位与施工请求，常规本地脚本免逐项确认。主对话换届和高风险请求仍由用户批准。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
 
 ### 原线程回执（可选）
 
@@ -135,6 +135,7 @@ npx dsh-quest-service install
 | `quest_run` | 单发后台任务（命令+判据+超时+回执） |
 | `quest_plan` / `quest_dispatch` | 多节点计划（依赖链/条件分支/意图节点）与派发 |
 | `quest_capabilities` | 查询桥和服务能力、客户端署名与回执方式 |
+| `quest_team` | Codex 主对话按需建组、分配人设、合并和封存，已登记成员可查询自己的组 |
 | `quest_codex_role` / `quest_codex_review` | 查询和申请 Codex 岗位、提交独立审核意见 |
 | `quest_receipts` | 查询当前 Codex 线程的回执和投递状态 |
 | `quest_wait` | 按工作区和节点 ID 取判定，不消费未读回执 |

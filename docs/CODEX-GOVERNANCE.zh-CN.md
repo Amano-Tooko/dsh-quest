@@ -24,7 +24,7 @@ node bin/dsh-quest-mcp.mjs codex-owner lock-dashboard "C:\work\demo"
 
 1. 在目标 Codex 线程调用 `quest_codex_role({ws, requestRole:"main"})`。ws 为现有工作区的绝对路径。
 2. 用户在运行 Quest 的计算机上，使用相同的 QUEST_HOME，在仓库根目录执行下面的 list。核对工作区、发起线程、申请岗位和 previousMain 后再批准。不要委托申请者代批。
-3. 首次批准 main 后立即生效。其他线程分别申请岗位并由用户批准。每个工作区只有一位 Codex 主对话。替换主对话会撤销原主对话身份和所有未使用的审批，不会自动转移既有任务或回执。
+3. 首次批准 main 后立即生效。支持 codexDelegation 时，其他线程的岗位申请由主对话处理。每个工作区只有一位 Codex 主对话。替换主对话会撤销原主对话、子岗位和所有未使用的审批，不会自动转移既有任务或回执。
 
 ```powershell
 node bin/dsh-quest-mcp.mjs codex-owner list "C:\work\demo"
@@ -39,12 +39,19 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
 
 | 岗位 | 额外权限 |
 |---|---|
-| main | 申请写计划、回填命令、单发和探针。派发自己已获批且内容未变的计划，按准确 jobId 取消自己的任务。可派独立 Codex 工人 |
-| worker、fixer | 申请单发命令，分别负责实现与修复 |
+| main | 直接安排日常计划、回填、单发与探针，审批子岗位和施工请求。派发自己已登记且内容未变的计划，按准确 jobId 取消自己的任务。可派独立 Codex 工人 |
+| worker、fixer | 向主对话申请具体单发命令，分别负责实现与修复 |
 | reviewer | 用 `quest_codex_review` 提交他人已结束且未修复中的任务意见。必须提供 node、jobId、opinion 和 evidence。可选 pass、changes、uncertain。意见留在账本中，`quest_wait` 返回最新意见，机器判定保持原样 |
 | researcher、main-assistant | 只读调研或汇总进度 |
 
-- 计划、回填、quick、探针和可写工人需本机逐项批准。检查完整命令、工作目录、判据、force、previousOwner 和 replacesForeignPlan。计划批准覆盖整条链，包括后续自动调度及同一计划的再次派发。手动派发及 quick 必须带 requestId。禁用跨端派工、自动修复和通过这些线程修改 DSH 登记。
+### 分级授权
+
+服务和 MCP 桥都需支持分级授权，检查 `quest_capabilities` 的 `capabilities.codexDelegation` 以及 `quest_codex_role` 的参数列表。旧版 0.11.0 使用逐项审批。升级后已有主对话按新规则管理子岗位，未启用治理的工作区维持原流程。
+
+- **用户**确认主对话登记、换届和高风险请求。强制改写计划、接管其他来源的计划、内联代码、组合命令和未识别的程序等需要单独确认。涉及研究方向、重大预算、撤回论文结论或对外发布时，主对话还应主动向用户说明建议，这些语义依赖行为规则。
+- **主对话**可直接提交工作目录内常规脚本，例如 `python simulate.py --case A`、`node test.js`。计划逐节点检查，回填后重新记录内容摘要。显式派发与 Quick 仍需 requestId。子对话交接用 `quest_spawn`，写入上限由服务配置决定，审核、调研、助理始终只读。
+- **常驻子对话**先调用 `quest_codex_role({ws,requestRole:"worker"})`。主对话用 `quest_status` 查看 pendingDelegations 数量，再用 `quest_codex_role({ws})` 查看 delegations。核对 actor、op 与 body 后传 `{ws,gateId,decision:"approve"}` 或 `{ws,gateId,decision:"reject"}`。撤销用 `{ws,revokeThread}`。门禁不会自动唤醒主对话，主对话需主动查询。
+- 施工或修复单发返回 `codex-delegation-pending` 时由主对话处理，批准只适用于该次请求，原线程用原参数重试。高风险子请求直接拒绝并提示交主对话评估。用户审批面板只显示需本人处理的申请，子申请单独计数。禁止跨端派工、自动修复和修改 DSH 登记。
 - 收到 `codex-approval-pending` 后按上面的方法批准 gateId，再用原参数重试。申请从创建起有效 30 分钟。修改命令或判据须重新申请。同一 requestId 重试已受理操作时取回原回执。计划提交若丢失响应先查状态。
 - `quest_spawn` 显式指定 target=codex。role 默认为 worker，每次交接独立注入人设并记录工人线程，不自动授予常驻岗位。默认只读。仅 worker、fixer 可使用 workspace-write，还需服务配置允许写入。一次性审核工人的报告与登记审核员的签署意见分开。
 - 人设用于指导行为。门禁约束新版 Codex MCP 发往 Quest 的请求，依赖本机可信客户端和线程元数据。同一系统用户的终端、直接 HTTP、旧客户端、共享令牌和授权文件不提供强隔离。审批绑定请求参数，不能保证脚本内容不变或限制命令访问范围。需要强隔离时应另外限制系统账户、文件权限和凭据。
@@ -57,4 +64,21 @@ node bin/dsh-quest-mcp.mjs codex-owner revoke "C:\work\demo" <threadId>
 node bin/dsh-quest-mcp.mjs codex-owner disable "C:\work\demo"
 ```
 
-revoke 撤销指定身份，撤销主对话仍保持门禁。disable 清空该工作区的 Codex 岗位并使未用审批失效，恢复兼容模式。两者都不会停止已经启动的任务或清空计划。登记保存在 QUEST_HOME 下的 codex-governance.json。
+revoke 撤销指定身份，撤销主对话时同时撤销子岗位，仍保持门禁。disable 清空该工作区的 Codex 岗位并使未用审批失效，恢复兼容模式。两者都不会停止已经启动的任务或清空计划。登记保存在 QUEST_HOME 下的 codex-governance.json。
+
+## 动态工作组
+
+检查服务返回的 `capabilities.codexTeams` 和 MCP 的 `quest_team`。启用治理后，主对话按任务需要管理工作组，默认空列表。Quick、Plan 和一次性交接无需建组。以下调用均传同一个工作区绝对路径 ws。
+
+| action | 参数与行为 |
+|---|---|
+| list | 主对话可见全部记录，子线程只见所属活跃组和自己的分工 |
+| create | name、purpose 自定，返回 team.id、memory、output |
+| assign | teamId、threadId、可选 persona。仅限本工作区已登记子岗位，可加入多个组。再次分配会覆盖该组专业人设 |
+| update | teamId 和新的 name 或 purpose。改名保持路径不变 |
+| remove | teamId、threadId。移出本组，保留原岗位 |
+| merge | teamId 并入 targetId，重复成员保留目标组人设，原组封存 |
+| archive | teamId 封存，保留成员快照、记忆和产物 |
+
+首次创建才初始化 `.quest/groups/<UUID>/memory.md` 和 `out/`。合并不移动文件，主对话按需整理旧组结论。组籍随工作区治理记录保存，撤销或变更子岗位会清除该线程的活跃组籍，主对话换届或关闭治理会清空活跃组成员。控制台解锁后可查看活跃组。
+分组不变更岗位权限、命令审批或文件系统权限。移出、合并和封存不取消已启动的任务。DSH 的团队文件独立保留，不自动导入。

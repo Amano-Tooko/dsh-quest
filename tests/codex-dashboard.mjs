@@ -42,7 +42,10 @@ try {
   assert.equal(active.enabled,true);
   assert.equal((await request(approval,key)).code,409);
   const rg = policy.profile(alpha,reviewer,'reviewer');
-  const {data:registered} = await request({ ...approval,id:rg.gateId,revision:active.revision },key);
+  assert.equal((await request({},key)).data.gates.length,0);
+  assert.equal((await request({ ...approval,id:rg.gateId,revision:active.revision },key)).code,403);
+  policy.profile(alpha,main,undefined,{decision:'approve',gateId:rg.gateId});
+  const {data:registered} = await request({},key);
   assert.equal(registered.roles[reviewer],'reviewer');
   assert.equal((await request({ action:'disable',revision:active.revision },key)).code,409);
   const cmd = { dispatchedBy:'codex:'+main, requestId:randomUUID(), command:'echo PRIVATE', cwd:alpha };

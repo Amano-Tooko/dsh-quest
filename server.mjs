@@ -3216,7 +3216,8 @@ function sweepQuietDirs() {
 
 async function orchestrate(wsKey) {
   const state = buildState(wsKey);
-  if (state.planSeal && state.planSeal !== sealPlan(state.plan) && codexPolicy.enabled(state.governedWs)) return;
+  if (state.planSeal && !codexPolicy.canContinue(state.governedWs, state.planRoute?.dispatchedBy,
+      state.planSeal === sealPlan(state.plan))) return;
   if (!state.plan) return;
   const plan = parsePlan(state.plan);
   if (!plan.nodes.length) return;
@@ -3583,6 +3584,27 @@ function classifyRunCommand(command, cwd) {
   return { level: 'confirm', why: '非白名单解释器命令' };
 }
 
+// Shared DSH classifier stays unchanged. Only straightforward local script
+// invocations qualify for unattended execution under a registered Codex main.
+function codexCommandRisk(command, cwd) {
+  const text = String(command).trim();
+  const result = classifyRunCommand(text, cwd);
+  if (result.level !== 'ok') return result.why;
+  if (/[&|;<>`$%\r\n^]/.test(text) || /(?:^|[\\/\s])\.\.(?:[\\/\s]|$)/.test(text))
+    return '命令包含 shell 操作符、变量或上级路径';
+  const [exe, script, moduleName] = shellSplit(text);
+  if (/^python(?:3)?(?:\.exe)?$/i.test(exe) && script === '-m' && ['pytest','unittest'].includes(moduleName)) return null;
+  if (/^node(?:\.exe)?$/i.test(exe) && script === '--test') return null;
+  if (!INTERPRETER_RE.test(exe) || !script || script.startsWith('-') ||
+      !/\.(?:py|js|mjs|cjs|ts|r|jl|m)$/i.test(script)) return '需要核实解释器、内联代码或脚本参数';
+  if (/codex-owner|quest-codex-owner|codex-governance\.json/i.test(text)) return '涉及岗位管理';
+  const root = fs.realpathSync.native(cwd);
+  const candidate = path.resolve(cwd, script);
+  const rel = path.relative(root, fs.existsSync(candidate) ? fs.realpathSync.native(candidate) : candidate);
+  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return '脚本不在当前目录内';
+  return null;
+}
+
 /** 快速单发统一入口：写 plan 头 + 账本 + 派发（白名单/自批/人工放行共用）。 */
 async function launchQuickRun(wsKey, node, extra = {}) {
   try {
@@ -3717,24 +3739,27 @@ const server = http.createServer(async (req, res) => {
       if (body.action) codexPolicy.owner(target, body.action, body.id, { key, revision: body.revision });
       const dsh = loadConvergeState()[wsKey] || {};
       return json(200, { ...codexPolicy.dashboard(target, key),
+        ownerCli: path.join(import.meta.dirname, 'bin', 'dsh-quest-mcp.mjs'),
         dsh: { main: dsh.mainSessionId || null, roles: dsh.roles || {} } });
     }
+    if (u.pathname === '/api/codex/team' && req.method === 'POST') {
+      return json(200, codexPolicy.team(normalizeWs(u.searchParams.get('ws')), actor, await readBody(req)));
+    }
     if (u.pathname === '/api/codex/role' && req.method === 'POST') {
-      const { requestRole } = await readBody(req);
-      return json(200, codexPolicy.profile(normalizeWs(u.searchParams.get('ws')), actor, requestRole));
+      const body = await readBody(req);
+      return json(200, codexPolicy.profile(normalizeWs(u.searchParams.get('ws')), actor, body.requestRole, body));
     }
     if (actor && !['/api/ping', '/api/codex-receipts'].includes(u.pathname)) {
       const body = req.method === 'POST' ? await readBody(req) : {};
       access = codexPolicy.check({
         ws: normalizeWs(u.searchParams.get('ws')), actor, op: u.pathname.slice(5), body,
-        state: () => buildState(wsKey), parsePlan,
+        state: () => buildState(wsKey), parsePlan, classify: codexCommandRisk,
         filePath: u.pathname === '/api/files' ? u.searchParams.get('path') : undefined,
       });
       if (access && u.pathname === '/api/spawn/codex' && body.sandbox === 'workspace-write' &&
           (CFG.codexWorker?.allowWrite !== true || !['worker','fixer'].includes(body.role ?? 'worker'))) {
         deny('codex-worker-write-disabled');
       }
-      if (access && u.pathname === '/api/probe') access.consume();
     }
     if (req.method === 'POST' && u.pathname === '/api/codex/review') {
       if (access?.role !== 'reviewer') deny('reviewer-required');
@@ -3749,7 +3774,7 @@ const server = http.createServer(async (req, res) => {
     // 此前桥拿 /api/status 当探活（限 1.5 秒），而大工作区的 status 要算几秒，于是每次工具调用
     // 都被自己的探活挡住，报"服务正忙"（DSH 那边的指令投不出去）。
     if (req.method === 'GET' && u.pathname === '/api/ping') {
-      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
+      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDelegation: true, codexTeams: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
     }
     // 2026-12-02 诊断端点：某工作区的会话索引（只读会话目录）长什么样——排查"上报没送到 / 翻页没归档到"时先看这里
     if (req.method === 'GET' && u.pathname === '/api/session-index') {
@@ -3855,7 +3880,7 @@ const server = http.createServer(async (req, res) => {
           quiet: act.quiet, wsQuiet: act.wsQuiet, dshQuiet: act.dshQuiet, dsh: act.dsh,
           workspace: act.ws ? { recent: act.ws.recent, windowMinutes: act.ws.windowMinutes, latest: act.ws.latest } : null,
         },
-        unread, questVersion: QUEST_VERSION, updateAvailable: updateInfo, convergeAuto: convergeAutoOn(wsKey), spawned, external,
+        unread, pendingDelegations: access?.pendingDelegations, questVersion: QUEST_VERSION, updateAvailable: updateInfo, convergeAuto: convergeAutoOn(wsKey), spawned, external,
         // 2026-09-21 用户提议的"职位注册制"：任何会话传 ?sessionId= 即可自查身份，
         // 不用每条消息都背角色提醒（省 token，且是主动查询、比被动提醒更可靠）。
         role: (() => {
@@ -4009,7 +4034,7 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(planFile, mdOut, 'utf8');
       if (archived) appendEvent(wsKey, { t: 'plan.archived', file: path.basename(archived) });
       const planId = crypto.randomUUID();
-      appendEvent(wsKey, { planId, ...(approval ? { approval, governedWs: ws, planSeal: sealPlan(mdOut) } : {}), ...receiptRoute(body), t: fs.existsSync(path.join(dir, 'ledger.jsonl')) ? 'plan.reloaded' : 'plan.created', nodes: parsed.nodes.map((n) => n.id), ...(body.force === true ? { forced: true } : {}) });
+      appendEvent(wsKey, { planId, ...(access ? { approval, authority: access.authority, governedWs: ws, planSeal: sealPlan(mdOut) } : {}), ...receiptRoute(body), t: fs.existsSync(path.join(dir, 'ledger.jsonl')) ? 'plan.reloaded' : 'plan.created', nodes: parsed.nodes.map((n) => n.id), ...(body.force === true ? { forced: true } : {}) });
       return json(200, { ok: true, planId, owner: body.dispatchedBy, codexReceipt: body.codexReceipt, nodes: parsed.nodes.map((n) => n.id), workspace: ws, ...(warnings.length ? { warnings } : {}), ...(archived ? { archived: path.basename(archived) } : {}) });
     }
     // P4：进程树查询
@@ -4087,7 +4112,7 @@ const server = http.createServer(async (req, res) => {
         }
         const rW = await launchQuickRun(wsKey2, node, b);
         if (rW && rW.ok === false) return reply(200, { ok: false, error: rW.error });
-        return reply(200, { ok: true, nodeId: node.id, jobId: rW.jobId, gate: access ? 'codex-owner' : 'whitelist' });
+        return reply(200, { ok: true, nodeId: node.id, jobId: rW.jobId, gate: access?.authority || 'whitelist' });
       }, access?.consume);
       return json(receipt.code, receipt.body);
     }
@@ -4540,7 +4565,7 @@ const server = http.createServer(async (req, res) => {
       }
       const approval = access?.consume();
       fs.writeFileSync(planPath, newMd, 'utf8');
-      appendEvent(wsKey, { t: 'node.specified', ...(approval ? { approval, planSeal: sealPlan(newMd) } : {}), node: nodeId, command: command.slice(0, 300), success: b.success ? String(b.success).slice(0, 120) : undefined, by: String(b.by || '').trim() || undefined });
+      appendEvent(wsKey, { t: 'node.specified', ...(access ? { approval, authority: access.authority, planSeal: sealPlan(newMd) } : {}), node: nodeId, command: command.slice(0, 300), success: b.success ? String(b.success).slice(0, 120) : undefined, by: String(b.by || '').trim() || undefined });
       writeProgress(wsKey);
       log(`node.specified ${wsKey}: ${nodeId}${b.by ? `（施工方 ${String(b.by).slice(0, 24)}）` : ''}`);
       return json(200, { ok: true, node: nodeId, status: 'pending', note: '命令已回填，节点可派发（quest_dispatch / after 链自动拉起）。' });
@@ -5156,7 +5181,8 @@ const server = http.createServer(async (req, res) => {
         return json(403, { ok: false, error: `探针拒绝（${cls.why}）：只接受解释器跑工作区内脚本或 -c 内联诊断；长任务请用 quest_run。` });
       }
       const logFile = path.join(dirOf(wsKey), 'logs', `probe-${Date.now().toString(36)}.log`);
-      appendEvent(wsKey, { t: 'probe.run', command });
+      const approval = access?.consume();
+      appendEvent(wsKey, { t: 'probe.run', command, ...(access ? { approval, authority: access.authority, by: 'codex:' + actor } : {}) });
       const out = fs.openSync(logFile, 'a');
       // 直接 spawn 解释器（分词后），不经 cmd.exe：避开其嵌套双引号被剥的老毛病（python -c 是探针主场景）。
       // 代价：无 shell 特性（管道/重定向/&），需要时写进 -c 代码里——对诊断场景是合理限制。

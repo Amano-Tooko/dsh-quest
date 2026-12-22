@@ -439,9 +439,9 @@ const governanceUI = (function(){
     const field=(label,value)=>value==null||value===''?'':hint(label+' · '+value);
     const source=b.command || b.markdown || b.handoff;
     const warning=g.op==='role' && b.role==='main'
-      ? (c.previousMain?'换届将撤销原主对话和所有未使用的批准。':'首次登记会开启本工作区的 Codex 门禁。')
+      ? (c.previousMain?'换届将撤销原主对话、子岗位及未使用的批准。':'首次登记会开启本工作区的 Codex 门禁。')
       :g.op==='plan'?'批准范围包括计划内的自动调度与重派。':'';
-    return field('原主对话',c.previousMain)+field('原计划派发者',c.previousOwner)+
+    return field('需要确认的原因',c.risk)+field('原主对话',c.previousMain)+field('原计划派发者',c.previousOwner)+
       field('工作目录',b.cwd)+field('节点',b.node)+field('沙箱',b.sandbox)+
       (source?'<pre>'+esc(source)+'</pre>':'')+field('验收条件',b.success)+
       (warning?hint(warning):'')+
@@ -461,7 +461,11 @@ const governanceUI = (function(){
     $('#govHelp').hidden=s.unlocked;
     $('#govHelp').open=!s.keyConfigured;
     $('#govOpen').hidden=!s.unlocked;
-    $('#govCmd').textContent="node bin/dsh-quest-mcp.mjs codex-owner dashboard-key '"+s.ws.replaceAll("'","''")+"'";
+    const cli=s.ownerCli || 'bin/dsh-quest-mcp.mjs';
+    const psQuote=value=>"'"+value.replaceAll("'","''")+"'";
+    $('#govCmd').textContent=/[\x24\x60"%]/.test(cli+s.ws)
+      ? 'PowerShell\nnode '+psQuote(cli)+' codex-owner dashboard-key '+psQuote(s.ws)
+      : 'node "'+cli+'" codex-owner dashboard-key "'+s.ws+'"';
     $('#govBody').hidden=false;
     $('#govCount').textContent=`${pending} 待处理 · ${s.gates.length-pending} 已批准待重试`;
     $('#govGates').innerHTML=(!local?hint('请通过本机 127.0.0.1 控制台审批。'):!s.unlocked&&s.gates.length?hint('解锁后可查看完整参数并处理申请。'):'')+
@@ -474,14 +478,16 @@ const governanceUI = (function(){
           ${g.context?.replacesForeignPlan?tag('将覆盖其他来源的计划','amber'):''}
           ${s.unlocked?`${gateDetails(g)}
           ${g.status==='pending'?`<div class="row">${button('approve',g.id,'approve')}${button('reject',g.id,'danger')}</div>`:''}`:''}</div>`;
-      }).join('')||hint('暂无申请。请在目标 Codex 对话中用 quest_codex_role 申请岗位，首次批准主对话后启用治理。'));
+      }).join('')||hint(s.main?'暂无需要你处理的申请。':'请在目标 Codex 对话中用 quest_codex_role 申请主对话。'));
     $('#govMode').textContent=s.enabled?'已启用':'兼容模式';
     $('#govMode').className='tag '+(s.enabled?'green':'');
     const row=(name,id,manage)=>`<div class="item"><div class="row"><b>${esc(name)}</b>${manage&&id&&s.unlocked?button('revoke',id,'push danger'):''}</div>${hint(id||'未登记')}</div>`;
-    $('#govRoles').innerHTML=row('主对话',s.main,true)+Object.entries(s.roles).map(([id,r])=>row(roles[r]||r,id,true)).join('')+
+    $('#govRoles').innerHTML=(s.pendingDelegations===undefined?'':hint('由主对话处理的申请 · '+s.pendingDelegations+' 条'))+row('主对话',s.main,true)+Object.entries(s.roles).map(([id,r])=>row(roles[r]||r,id,true)).join('')+
+      (s.teams||[]).map(t=>`<div class="item"><b>工作组 · ${esc(t.name)}</b>${hint(t.purpose)}${hint(t.output)}
+        ${Object.entries(t.members).map(([id,m])=>hint([roles[m.role]||m.role,m.persona,id].filter(Boolean).join(' · '))).join('')}</div>`).join('')+
       (s.enabled&&s.unlocked?`<div class="item">${button('disable','','danger')}${hint('清空本工作区 Codex 岗位和有效审批，恢复兼容模式。')}</div>`:'');
     $('#govDsh').innerHTML=row('主对话',s.dsh.main)+Object.entries(s.dsh.roles).map(([r,v])=>row(r,v.holder||v)).join('')+hint('此处仅展示，DSH 的登记与收尾方式保持不变。');
-    $('#govRights').innerHTML=hint('已登记岗位均可查询工作区状态、节点、日志和文件。计划、回填、单发、探针及写入型工人需要审批。')+
+    $('#govRights').innerHTML=hint(s.pendingDelegations===undefined?'当前服务需要逐项审批。':'你确认主对话和高风险操作。主对话管理子岗位、审批施工与修复命令，可直接派发日常任务。审核员只能读和提交意见。')+
       Object.entries(s.personas).map(([r,p])=>`<div class="item"><b>${esc(roles[r])}</b> · ${esc(r)}${hint(p)}${s.rights[r].map(op=>tag(ops[op]||op)).join(' ')||tag('只读')}</div>`).join('');
   }
   async function update(action,id){

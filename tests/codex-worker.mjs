@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import fs from 'node:fs';
+import { governance } from '../lib/codex-governance.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ROOT, startSandbox, ledgerOf } from './lib.mjs';
@@ -10,12 +12,13 @@ const fixture = `
   const assert = require('node:assert/strict');
   const args = process.argv.slice(1);
   assert.equal(args[0], 'exec');
-  assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+  const sandbox = args[args.indexOf('--sandbox') + 1];
   assert.equal(process.env.QUEST_TOKEN, undefined);
   assert.equal(process.env.CODEX_THREAD_ID, undefined);
   assert.ok(!args.join(' ').includes('PRIVATE'));
   const prompt = require('node:fs').readFileSync(0, 'utf8');
   assert.ok(prompt.includes('PRIVATE'));
+  assert.equal(sandbox, prompt.includes('WRITE_TEST') ? 'workspace-write' : 'read-only');
   if (prompt.includes('ROLE_TEST')) assert.ok(prompt.includes('只读核对'));
   const emit = o => console.log(JSON.stringify(o));
   emit({type:'thread.started',thread_id:'${worker}'});
@@ -76,8 +79,22 @@ try {
   const report = await wait(await call('quest_spawn', review));
   assert.equal(report.status, 'completed');
   assert.equal(report.codexWorker.role, 'reviewer');
+  // Only the test double accepts workspace-write. No real Codex process is started.
+  const cfgPath = path.join(sb.home,'quest-config.json');
+  const config = JSON.parse(fs.readFileSync(cfgPath,'utf8'));
+  config.codexWorker.allowWrite = true;
+  fs.writeFileSync(cfgPath, JSON.stringify(config));
+  assert.equal((await sb.api('POST','/api/config/reload',{})).json.ok,true);
+  const policy = governance(sb.home);
+  policy.owner(ws,'approve',policy.profile(ws,parent,'main').gateId);
+  const write = { ...req, sandbox:'workspace-write', handoff:'PRIVATE WRITE_TEST', requestId:randomUUID() };
+  await call('quest_spawn',{...write,role:'reviewer'},true);
+  const job = await call('quest_spawn',{...write,role:'fixer'});
+  assert.equal((await wait(job)).status,'completed');
+  assert.equal(policy.owner(ws,'list').gates.length,0);
+  assert.equal(policy.profile(ws,worker).role,null);
   const history = ledgerOf(sb.home, ws);
-  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 5);
+  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 6);
   assert.doesNotMatch(JSON.stringify(history), /PRIVATE|spawn.created|notify.escalate/);
   console.log('PASS independent worker, parent routing, report, read-only, retry, error, cancellation');
 } finally {

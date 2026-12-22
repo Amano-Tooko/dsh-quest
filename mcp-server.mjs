@@ -192,11 +192,32 @@ const server = new McpServer({ name: 'quest', version: pkgVersion() });
 
 questTool(
   'quest_codex_role',
-  '仅 Codex。查询当前线程在本工作区的身份、人设、权限和申请。传 requestRole 仅申请，不能自批。首次 main 经本机用户批准后启用独立治理。',
-  { ws: z.string().min(1), requestRole: z.enum(Object.keys(personas)).optional() },
-  async ({ ws, requestRole }, extra) => {
+  '仅 Codex。查询当前线程在本工作区的身份、人设、权限和申请。申请用 requestRole。用户批准主对话，子岗位由主对话审核。主对话查询 delegations，核实后传 gateId 及 decision=approve/reject，或用 revokeThread 撤销子岗位。禁止自批。',
+  { ws: z.string().min(1), requestRole: z.enum(Object.keys(personas)).optional(),
+    gateId: z.string().uuid().optional(), decision: z.enum(['approve','reject']).optional(),
+    revokeThread: z.string().uuid().optional() },
+  async ({ ws, ...body }, extra) => {
     if (!requestThread(extra)) return fail({ error: 'codex-thread-required' });
-    const r = await q('POST', '/api/codex/role?ws=' + encodeURIComponent(ws), { requestRole });
+    if (body.decision || body.gateId || body.revokeThread) {
+      const info = await q('GET', '/api/ping');
+      if (!info.capabilities?.codexDelegation) return fail({ error: 'codex-delegation-unavailable' });
+    }
+    const r = await q('POST', '/api/codex/role?ws=' + encodeURIComponent(ws), body);
+    return r.error ? fail(r) : ok(r);
+  },
+);
+questTool(
+  'quest_team',
+  '仅 Codex。主对话按需 create 工作组（name、purpose），update 改名或职责，assign 给已登记子线程分配专业人设，remove 移出，merge 并入 targetId 或 archive 封存。合并保留原目录，重复成员沿用目标组人设。list 查询，子线程仅见自己的活跃组。分组不授予权限。',
+  { ws: z.string().min(1), action: z.enum(['create','list','assign','remove','update','merge','archive']),
+    teamId: z.string().uuid().optional(), targetId: z.string().uuid().optional(), threadId: z.string().uuid().optional(),
+    name: z.string().trim().min(1).max(80).optional(), purpose: z.string().trim().min(1).max(2000).optional(),
+    persona: z.string().trim().min(1).max(2000).optional() },
+  async ({ ws, ...body }, extra) => {
+    if (!requestThread(extra)) return fail({ error: 'codex-thread-required' });
+    const info = await q('GET', '/api/ping');
+    if (!info.capabilities?.codexTeams) return fail({ error: 'codex-teams-unavailable' });
+    const r = await q('POST', '/api/codex/team?ws=' + encodeURIComponent(ws), body);
     return r.error ? fail(r) : ok(r);
   },
 );
@@ -478,7 +499,7 @@ questTool(
     return ok({
       workspace: r.plan?.workspace || ws || '', title: r.plan?.title || '',
       line: { active: line.active, counts: line.counts, idleMinutes: line.idleMinutes, quiet: line.quiet, dsh: line.dsh },
-      running, bad,
+      running, bad, pendingDelegations: r.pendingDelegations,
       recent: nodes.filter(n => n.status === 'completed')
         .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt))).slice(0, 5)
         .map(({ id, by, verdict, completedAt }) => ({ id, by, verdict, completedAt })),

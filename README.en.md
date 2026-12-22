@@ -69,7 +69,7 @@ the machine checks your success criterion when they finish, and a receipt goes b
 - **Reboot recovery** — tasks cut off by a machine restart are detected; with `resume_on_boot` they can be resumed.
 - **Provider-agnostic notifications** — bridge / webhook (Telegram / DingTalk / Feishu / WeCom / ntfy templates included).
 - **[Codex receipts](README-MCP.md#codex)** — Query results by job ID or opt in to queue updates in the originating thread. Resume is best effort.
-- **22 MCP tools, including optional Codex roles** — Claude Code / Codex / ZCode / Cursor can all drive it; the quest engine itself needs no model at all.
+- **23 MCP tools, including optional Codex roles** — Claude Code / Codex / ZCode / Cursor can all drive it; the quest engine itself needs no model at all.
 
 ## Quick start
 
