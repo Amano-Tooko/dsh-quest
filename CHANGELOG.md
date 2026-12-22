@@ -2,6 +2,12 @@
 
 从 README 抽出的历史版本更新记录。
 
+## v0.10.0（2026-12-22）
+
+- 新增按原线程查询的任务回执，支持合并提醒、重启恢复与投递状态查询。默认主动查询，queue 可排队，resume 尝试恢复线程，入队不保证唤醒。
+- quest_spawn 支持显式选择 Codex CLI 工人，默认只读。省略目标仍使用 DSH。工人报告需要主对话验收。
+- 增加按 jobId 查询与取消、requestId 防重、Codex 插件 0.4.0。工人联调使用真实 CLI 与本地模拟模型。
+
 ## v0.9.8（2026-12-21）
 
 - `quest_lit` 退役为指引：不再内嵌 arXiv/Crossref/OpenAlex 检索，改为指向 paper-fetch-mcp 的 `paper_search` / `paper_fetch` 用法（README-MCP 同步）
