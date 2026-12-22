@@ -7,6 +7,7 @@
 //
 // 2026-09-08 P1-P3 实现。协议/会话能力复用今晚移植的 dsh-client-v2（0.1.2 @Remote 网关）。
 
+import { dispatchOnce } from './lib/dispatch-receipt.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -254,13 +255,22 @@ function buildState(wsKey) {
       const CREATES_NODE = e.t === 'node.dispatched' || e.t === 'quick.dispatched' || declaredIds.has(e.node);
       const n = state.nodes[e.node] ?? (CREATES_NODE ? (state.nodes[e.node] = { status: 'pending', events: [] }) : null);
       if (!n) { if (e.at) state.lastLineEventAt = e.at; continue; }   // 认不出所属节点的历史事件：只当活动，不建节点
+      if (e.t === 'quick.dispatched' || e.t === 'node.dispatched' || e.t === 'node.preflight-failed') {
+        if (e.dispatchedBy) n.by = String(e.dispatchedBy);
+        else if (e.explicit) delete n.by;
+      }
       n.events.push(e.t);
       n.lastEventAt = e.at;
       // 终态时间只认**第一次**（原始跑完的时刻）。重判会补一条 node.completed，若让它覆盖终点时间，
       // 控制台就会把"重判时刻"当"完成时刻"显示（2026-09-14：4 个昨夜跑完的节点显示成今早 10:35）。
       if (!n.endedAt && ['node.completed', 'node.failed', 'node.timeout', 'node.frozen', 'node.cancelled', 'node.skipped'].includes(e.t)) n.endedAt = e.at;
       if (e.t === 'node.rejudged') n.rejudgedAt = e.at;
-      if (e.t === 'node.dispatched') { n.status = 'running'; n.jobId = e.jobId; n.pid = e.pid; n.logTs = e.logTs; n.startedAt = e.at; n.verdict = undefined; n.via = undefined; n.detail = undefined; n.summary = undefined; }
+      if (e.t === 'node.dispatched' || (e.t === 'node.preflight-failed' && n.status !== 'running')) {
+        for (const field of ['exitCode', 'runSeconds', 'judgeDetail', 'verdict', 'via', 'detail', 'summary',
+          'endedAt', 'completedAt', 'rejudgedAt', 'metrics', 'file', 'watchKilled', 'watchWarns', 'softPass']) delete n[field];
+        Object.assign(n, { status: 'running', jobId: e.jobId, pid: e.pid, logTs: e.logTs, startedAt: e.at,
+          interrupted: false, fixing: false, requestId: e.requestId });
+      }
       if (e.t === 'fix.attempt') {
         // 修复次数按计划纪元计：跨过一次建计划就从 0 重新数（等价于原来"建计划时全体清零"）
         if (n.fixEpoch !== planEpoch) { n.fixCount = 0; n.fixEpoch = planEpoch; }
@@ -268,7 +278,7 @@ function buildState(wsKey) {
       }
       if (e.t === 'fix.reported') { n.lastFix = e.changes; n.fixing = false; }
       if (e.t === 'fix.stopped') { n.fixing = false; n.fixStopped = e.reason; }
-      if (e.t === 'node.preflight-failed') { n.status = 'failed'; n.verdict = 'preflight-failed'; n.detail = e.error; }
+      if (e.t === 'node.preflight-failed') { n.endedAt = e.at; n.status = 'failed'; n.verdict = 'preflight-failed'; n.detail = e.error; }
       if (e.t === 'node.exited') { n.exitCode = e.code; n.runSeconds = e.runSec; }
       if (e.t === 'node.judged') { n.verdict = e.verdict; n.via = e.via; n.file = e.file || null; if (e.detail) n.judgeDetail = e.detail; }
       if (e.t === 'worker.reported') { n.summary = e.summary; }
@@ -280,7 +290,6 @@ function buildState(wsKey) {
       if (e.t === 'node.unfrozen') { n.status = 'pending'; n.verdict = undefined; n.via = undefined; n.detail = undefined; }
       if (e.t === 'node.resumed') { n.resumeCount = (n.resumeCount ?? 0) + 1; }
       if (e.t === 'node.interrupted') n.interrupted = true;        // 幂等：已提示过就不再提示
-      if (e.t === 'node.dispatched') n.interrupted = false;         // 重派后重新允许提示
       if (e.t === 'node.cancelled') { n.status = 'cancelled'; n.verdict = 'cancelled'; n.detail = e.reason; }
       if (e.t === 'node.skipped') { n.status = 'skipped'; n.detail = e.reason; }
       if (e.t === 'node.metrics') { n.metrics = e.metrics; }
@@ -305,6 +314,46 @@ function buildState(wsKey) {
   return state;
 }
 
+const terminalStates = new Set(['completed', 'failed', 'timeout', 'cancelled', 'skipped', 'gate-expired', 'gate-rejected']);
+function nodeSnapshot(wsKey, id) {
+  const state = buildState(wsKey);
+  const n = Object.hasOwn(state.nodes, id) ? state.nodes[id] : null;
+  if (!n) {
+    const gate = runGate.pending.find(r => r.wsKey === wsKey && r.node?.id === id);
+    if (gate) return { id, gateId: gate.id, requestId: gate.requestId, status: 'gate-' + gate.status, by: gate.dispatchedBy };
+    const declared = state.plan && parsePlan(state.plan).nodes.find(x => x.id === id);
+    return declared ? { id, status: declared.draft ? 'draft' : 'pending' } : null;
+  }
+  const { status, by, startedAt, jobId, fixing, requestId, endedAt } = n;
+  const result = { id, status, by, startedAt, endedAt, jobId, fixing, requestId };
+  if (terminalStates.has(status) || status === 'frozen') {
+    Object.assign(result, { verdict: n.verdict, via: n.via, exitCode: n.exitCode,
+      runSeconds: n.runSeconds, detail: String(n.detail || n.judgeDetail || '').slice(0, 500),
+      summary: String(n.summary || '').slice(0, 1000) });
+  }
+  return result;
+}
+
+// 只在目标节点结束、冻结或超时后重读账本，避免长任务反复全量回放。
+const nodeWaiters = new Map();
+function waitForNode(wsKey, id, seconds, res) {
+  const key = JSON.stringify([wsKey, id]);
+  const group = nodeWaiters.get(key) || new Set();
+  nodeWaiters.set(key, group);
+  return new Promise(resolve => {
+    function finish() {
+      clearTimeout(timer);
+      res.off('close', finish);
+      group.delete(finish);
+      if (!group.size) nodeWaiters.delete(key);
+      resolve();
+    }
+    const timer = setTimeout(finish, seconds * 1000);
+    group.add(finish);
+    res.once('close', finish);
+  });
+}
+
 function appendEvent(wsKey, e) {
   const dir = dirOf(wsKey);
   lastActiveWs = wsKey; // P3：任何活动都刷新"最近工作区"
@@ -312,6 +361,10 @@ function appendEvent(wsKey, e) {
   fs.appendFileSync(path.join(dir, 'ledger.jsonl'), JSON.stringify(e) + '\n');
   events.push({ ...e });
   wakeEventWaiters();
+  if (nodeWaiters.size && e.node && (e.t === 'node.preflight-failed' || e.t === 'node.frozen' ||
+      (e.t.startsWith('node.') && terminalStates.has(e.t.slice(5))))) {
+    nodeWaiters.get(JSON.stringify([wsKey, e.node]))?.forEach(finish => finish());
+  }
   // 2026-10-12 性能修复②：这里原来为了一行日志装饰（"→ 状态"）做全量 buildState——
   // 32885 行账本回放 ~1.7s CPU，而 probe 高峰期每 6 秒来 2 条事件 ⇒ 事件循环常年被占，
   // 表现为"任务很少也服务不可达"。日志状态改为按需查（quest_status），append 只记账。
@@ -577,7 +630,7 @@ function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = 
         for (const en of entries) {
           if (en.isFile()) {
             const lower = en.name.toLowerCase();
-            if (QUEST_OWN_FILES.has(lower)) continue; // quest 台账不算产物
+            if (QUEST_OWN_FILES.has(lower) || /^line-summary-\d{4}-\d{2}-\d{2}\.md$/.test(lower)) continue; // quest 台账不算产物
             if (![...TEXT_EXTS, ...ARTIFACT_EXTS].some((x) => lower.endsWith(x))) continue;
             try { const f = path.join(dir, en.name); artifacts.push({ name: en.name, file: f, mtimeMs: fs.statSync(f).mtimeMs }); } catch {}
             if (--budget <= 0) break;
@@ -1071,15 +1124,17 @@ function dispatchJob(wsKey, node, body = {}) {
     } catch {}
     // 2026-10-10：意图节点（intent 无 command）不可直接派发——先施工回填（quest_specify）
     if (!node.command && node.intent) {
+      releaseScriptLock(wsKey, node.id);
       resolve({ ok: false, kind: 'specify-required', error: `节点 ${node.id} 是意图节点（command 未回填）：${node.intent.slice(0, 120)}。让施工方（子对话/主对话）写完脚本后 quest_specify 回填命令，再派发。` });
       return;
     }
     // 预检
     const pf = await preflight(node);
     if (pf) {
-      appendEvent(wsKey, { t: 'node.preflight-failed', node: node.id, error: pf.error });
+      releaseScriptLock(wsKey, node.id);
+      appendEvent(wsKey, { t: 'node.preflight-failed', node: node.id, requestId: body.requestId, dispatchedBy: body.dispatchedBy, error: pf.error });
       if (!node.quiet) nodeEventPush(wsKey, `[❌ 预检失败] ${node.id}\n${pf.error.slice(0, 300)}`).catch(() => {});
-      pushInbox({ node: node.id, verdict: 'preflight-failed' });
+      pushInbox({ wsKey, node: node.id, verdict: 'preflight-failed' });
       resolve({ ok: false, kind: 'preflight-failed', error: pf.error });
       return;
     }
@@ -1093,7 +1148,7 @@ function dispatchJob(wsKey, node, body = {}) {
         try {
           if (!CK_PAT.test(readTail(scriptPath, 262144))) {
             appendEvent(wsKey, { t: 'checkpoint.warn', node: node.id, why: '脚本未见存档模式' });
-            pushInbox({ node: node.id, verdict: 'no-checkpoint', detail: '脚本无存档模式：请按约定补断点（启动读 QUEST_RESUME_FROM、固定路径 torch.save），或确认无需断点' });
+            pushInbox({ wsKey, node: node.id, verdict: 'no-checkpoint', detail: '脚本无存档模式：请按约定补断点（启动读 QUEST_RESUME_FROM、固定路径 torch.save），或确认无需断点' });
             if (!node.quiet) nodeEventPush(wsKey, `[⚠️ 无断点提醒] ${node.id} 预计 ${node.expectMinutes} 分钟，但脚本没扫到 torch.save/checkpoint 模式——中途崩了要从零跑。确认无碍请在节点加 no_checkpoint: true`).catch(() => {});
           }
         } catch {}
@@ -1104,7 +1159,7 @@ function dispatchJob(wsKey, node, body = {}) {
       const bypass = laneBypassWarning(node);
       if (bypass) {
         appendEvent(wsKey, { t: 'node.lane-bypass', node: node.id, why: bypass.slice(0, 200) });
-        pushInbox({ node: node.id, verdict: 'lane-bypass', detail: bypass });
+        pushInbox({ wsKey, node: node.id, verdict: 'lane-bypass', detail: bypass });
         if (!node.quiet) nodeEventPush(wsKey, `[⚠️ 车道绕行] ${node.id}` + String.fromCharCode(10) + bypass).catch(() => {});
       }
     } catch (e) { log('车道检测失败:', e?.message); }
@@ -1152,7 +1207,7 @@ function dispatchJob(wsKey, node, body = {}) {
       const ckW = findLatestCheckpoint(node.cwd || '.');
       child = spawn('cmd.exe', ['/c', node.command], { cwd: node.cwd || undefined, windowsHide: true, stdio: ['ignore', job.outFd, job.outFd], env: ckW ? { ...process.env, QUEST_RESUME_FROM: ckW.file } : process.env });
     }
-    appendEvent(wsKey, { t: 'node.dispatched', node: node.id, jobId, pid: child.pid, logTs, dispatchedBy: body.dispatchedBy || undefined, explicit: body.explicit || undefined });   // 派发者会话（失败上报点名回它）
+    appendEvent(wsKey, { t: 'node.dispatched', node: node.id, jobId, requestId: body.requestId, pid: child.pid, logTs, dispatchedBy: body.dispatchedBy || undefined, explicit: body.explicit || undefined });   // 派发者会话（失败上报点名回它）
     // P4 进程树：同步 run 实例
     try {
       const runId = body?.runId || findRunId(wsKey, node.id);
@@ -1224,7 +1279,7 @@ function dispatchJob(wsKey, node, body = {}) {
         if (!latest || latest.mtimeMs < startedAt) {
           job.ckWarned = true;
           appendEvent(wsKey, { t: 'checkpoint.stale', node: node.id });
-          pushInbox({ node: node.id, verdict: 'stale-checkpoint', detail: '运行期间无新存档文件：检查存档路径是否写错或条件未触发' });
+          pushInbox({ wsKey, node: node.id, verdict: 'stale-checkpoint', detail: '运行期间无新存档文件：检查存档路径是否写错或条件未触发' });
           if (!node.quiet) nodeEventPush(wsKey, `[⚠️ 存档可疑] ${node.id} 已跑 ${Math.round((Date.now() - startedAt) / 60000)} 分钟，运行期间没有任何新 checkpoint 文件——存档可能写错路径或没触发`).catch(() => {});
         }
       }
@@ -1242,6 +1297,7 @@ function dispatchJob(wsKey, node, body = {}) {
     child.on('error', (err) => {
       job.timers.forEach(clearTimeout); job.timers.forEach(clearInterval); activeJobs.delete(`${wsKey}|${node.id}`);
       if (job.outFd) { try { fs.closeSync(job.outFd); } catch {} }
+      releaseScriptLock(wsKey, node.id);
       appendEvent(wsKey, { t: 'node.preflight-failed', node: node.id, error: `spawn 失败: ${err.message}` });
       resolve({ ok: false, error: err.message });
     });
@@ -1293,8 +1349,9 @@ async function handleNodeExit(wsKey, node, ctx) {
   appendEvent(wsKey, { t: 'node.exited', node: node.id, code, runSec, reAdopted: ctx.reAdopted || undefined });
   // P1-4 人工终止：独立终态，worker/fixer 全部静默，绝不续杯
   if (job.cancelledByHuman) {
+    releaseScriptLock(wsKey, node.id);
     appendEvent(wsKey, { t: 'node.cancelled', node: node.id, reason: job.cancelledByHuman });
-    pushInbox({ node: node.id, verdict: 'cancelled' });
+    pushInbox({ wsKey, node: node.id, verdict: 'cancelled' });
     // 2026-09-23（用户定稿通道分工）：私聊只保留 静默收敛 + AI 点名；人工终止确认不再发 QQ——
     // AI 批量收线(tag)会一次几十条轰炸；/q停 的回执走命令通道、账本留痕已足够审计。
     // if (!node.quiet && notifyKind(CFG) !== 'off') qqPush(wsKey, `[🛑 人工终止] ...`)
@@ -1592,6 +1649,8 @@ async function maybeNotifyFailure(wsKey, node, j, summary) {
       if (ev.node === node.id && (ev.t === 'node.dispatched' || ev.t === 'quick.dispatched') && ev.dispatchedBy) { by = String(ev.dispatchedBy); break; }
     }
   } catch {}
+  // Codex 从账本取结果；失败也不能兜底发给另一个客户端的主对话。
+  if (/^codex:[^:\s]+$/i.test(by)) return;
   if (!by && lastEscAt && Date.now() - lastEscAt < cooldownMs) return;   // 冷却内（仅兜底路径）：这批失败靠 QQ/收敛汇报兜底
   // 2026-12-01 修（主对话收不到失败上报的直接原因）：这里原本第一步就 session/list 全量拉会话，
   // 30s 超时。DSH 会话涨到近万个后这一步要 35s，必被中止；而中止走的是最外层 catch——只记一条
@@ -1688,7 +1747,7 @@ async function pushProgressToDispatcher(wsKey, node, text) {
     const raw = readLedgerEvents(wsKey);
     for (let i = raw.length - 1; i >= 0; i--) { let ev = raw[i]; if (!ev) continue; if (ev.node === node.id && (ev.t === 'node.dispatched' || ev.t === 'quick.dispatched') && ev.dispatchedBy) { by = String(ev.dispatchedBy); break; } }
   } catch {}
-  if (!by) return false;
+  if (!by || /^codex:/i.test(by)) return false;
   try {
     const { NodeApiClient } = await import('./lib/dsh-client-v2.mjs');
     const api = new NodeApiClient(CFG.dshBaseUrl, 20000, { token: CFG.dshToken || undefined, tokenLog: CFG.dshTokenLog || undefined });
@@ -2888,7 +2947,7 @@ function evaluateQuiet(wsKey) {
       const dshLine = info.dsh ? `子对话：无会话在跑（本工作区 ${info.dsh.total} 个）` : '';
       qqPush(wsKey, `[🏁 静默] 没有在跑的节点 · 最近动作 ${idleTxt} · 共 ${info.nodes.length} 个：${summary}${wsLine ? '\n' + wsLine : ''}${dshLine ? '\n' + dshLine : ''}${need.length ? '\n需留意：' + need.join('、') : ''}`.slice(0, 500)).catch(() => {});
     }
-    pushInbox({ node: '(line)', verdict: 'quiet', detail: `无在跑节点，最近动作 ${info.idleMinutes} 分钟前；共 ${info.nodes.length} 个节点` });
+    pushInbox({ wsKey, node: '(line)', verdict: 'quiet', detail: `无在跑节点，最近动作 ${info.idleMinutes} 分钟前；共 ${info.nodes.length} 个节点` });
     writeProgress(wsKey);
     log(`line.quiet ${wsKey}: idle=${info.idleMinutes}min nodes=${info.nodes.length}`);
     return { quiet: true, idleMinutes: info.idleMinutes, counts: info.counts };
@@ -3154,7 +3213,7 @@ async function orchestrate(wsKey) {
     if (!bad && soft.length && !evOf(n.id).includes('node.soft-pass')) {
       const desc = soft.map((d) => `${d}(${state.nodes[d]?.verdict || '?'}/${state.nodes[d]?.via || '?'})`).join('、');
       appendEvent(wsKey, { t: 'node.soft-pass', node: n.id, upstream: soft, verdicts: soft.map((d) => state.nodes[d]?.verdict), reason: `freeze_on=hard-fail-only：上游 ${desc} 仅疑似，不冻结` });
-      pushInbox({ node: n.id, verdict: '上游疑似但已放行', detail: `${desc}；如需复核用 quest_probe 看上游日志与产物，确认是坏的则 /q取消 ${n.id}` });
+      pushInbox({ wsKey, node: n.id, verdict: '上游疑似但已放行', detail: `${desc}；如需复核用 quest_probe 看上游日志与产物，确认是坏的则 /q取消 ${n.id}` });
       if (!n.quiet) {
         qqPush(wsKey, `[⚠️ 疑似但放行] ${n.id}\n上游 ${desc} 判定为"疑似"（没找到完成证据，不等于失败）——本节点按 freeze_on: hard-fail-only 直接开跑。\n让 AI 用 quest_probe 查证上游；确认确实没跑完就 /q取消 ${n.id}`).catch(() => {});
       }
@@ -3186,7 +3245,7 @@ async function orchestrate(wsKey) {
     if (n.manual) {
       if (!evOf(n.id).includes('node.ready')) {
         appendEvent(wsKey, { t: 'node.ready', node: n.id });
-        pushInbox({ node: n.id, verdict: 'ready（等人工派发）' });
+        pushInbox({ wsKey, node: n.id, verdict: 'ready（等人工派发）' });
       }
       continue;
     }
@@ -3233,7 +3292,7 @@ async function orchestrate(wsKey) {
     } catch (e) { log('research-state 追加失败:', e?.message); }
     // 用户侧的收尾铃交给 line.quiet（可重复、含 quick 节点、带最近动作时间的依据）；
     // 这里保留 line.concluded 作为内部事件 + research-state.md 落盘（翻篇种子，一次即可）。
-    pushInbox({ node: '(line)', verdict: 'concluded', summary: JSON.stringify(counts) });
+    pushInbox({ wsKey, node: '(line)', verdict: 'concluded', summary: JSON.stringify(counts) });
   }
 }
 
@@ -3440,6 +3499,12 @@ const ROLE_GATE_FILE = path.join(HOMEOverride, 'role-gate.json');
 let roleGate = { pending: [] };
 try { roleGate = JSON.parse(fs.readFileSync(ROLE_GATE_FILE, 'utf8')) || { pending: [] }; } catch {}
 function saveRoleGate() { try { fs.writeFileSync(ROLE_GATE_FILE, JSON.stringify(roleGate)); } catch {} }
+// Concurrent quick submissions can share a millisecond. Keep the existing ID format.
+let lastSubmission = 0;
+function nextSubmissionId() {
+  lastSubmission = Math.max(Date.now(), lastSubmission + 1);
+  return lastSubmission.toString(36);
+}
 const runGateCfg = Object.assign(
   { enabled: true, nightStartHour: 23, nightEndHour: 8, nightQuota: 3, dayTimeoutMinutes: 30 },
   CFG.runGate || {}
@@ -3493,7 +3558,7 @@ async function launchQuickRun(wsKey, node, extra = {}) {
   try {
     const dir2 = dirOf(wsKey);
     if (!fs.existsSync(path.join(dir2, 'plan.md'))) {
-      fs.writeFileSync(path.join(dir2, 'plan.md'), `# 任务线：快速单发-${String(extra.title || path.basename(String(node.cwd))).slice(0, 30)}\nworkspace: ${node.cwd}\n`, 'utf8');
+      fs.writeFileSync(path.join(dir2, 'plan.md'), `# 任务线：快速单发-${String(extra.title || path.basename(String(node.cwd))).slice(0, 30)}\nworkspace: ${node.workspace || node.cwd}\n`, 'utf8');
     }
   } catch {}
   appendEvent(wsKey, { t: 'plan.created', nodes: [node.id] });
@@ -3506,18 +3571,18 @@ async function launchQuickRun(wsKey, node, extra = {}) {
     success: String(node.success || ''), expectMinutes: node.expectMinutes ?? null,
     dispatchedBy: extra.dispatchedBy || undefined,   // 派发者会话（失败上报点名回它，不猜"最新"）
   });
-  return dispatchJob(wsKey, node);
+  return dispatchJob(wsKey, node, { requestId: extra.requestId, dispatchedBy: extra.dispatchedBy });
 }
 
 function submitRunForConfirm(wsKey, node, b, cls) {
   const rec = {
-    id: `rg-${Date.now().toString(36)}`, wsKey, command: node.command, cwd: node.cwd,
+    id: `rg-${nextSubmissionId()}`, wsKey, command: node.command, cwd: node.cwd,
     title: b.title || '', reason: String(b.reason || '').slice(0, 300), why: cls.why,
-    createdAt: Date.now(), status: 'pending', node,
+    createdAt: Date.now(), status: 'pending', node, dispatchedBy: b.dispatchedBy, requestId: b.requestId,
   };
   runGate.pending.push(rec); saveRunGate();
   appendEvent(wsKey, { t: 'gate.pending', node: node.id, gateId: rec.id, why: cls.why });
-  pushInbox({ node: node.id, verdict: 'gate-pending', gateId: rec.id });
+  pushInbox({ wsKey, node: node.id, verdict: 'gate-pending', gateId: rec.id });
   qqPush(wsKey, `[⏳ 等确认] ${node.id}\n命令：${node.command.slice(0, 200)}\nAI 理由：${rec.reason || '（未给）'}\n分级理由：${cls.why}\n回复 /q确认 ${rec.id} 执行；/q拒绝 ${rec.id} 作废；${runGateCfg.dayTimeoutMinutes} 分钟不回自动作废`.slice(0, 600)).catch(() => {});
   return rec;
 }
@@ -3542,7 +3607,7 @@ setInterval(() => {
     if (r.status === 'pending' && now - r.createdAt > runGateCfg.dayTimeoutMinutes * 60000) {
       r.status = 'expired'; r.decidedAt = now; dirty = true;
       appendEvent(r.wsKey, { t: 'gate.expired', node: r.node.id, gateId: r.id });
-      pushInbox({ node: r.node.id, verdict: 'gate-expired', gateId: r.id });
+      pushInbox({ wsKey: r.wsKey, node: r.node.id, verdict: 'gate-expired', gateId: r.id });
       qqPush(r.wsKey, `[⌛ 过期作废] ${r.node.id}（${r.id}）\n${runGateCfg.dayTimeoutMinutes} 分钟未确认，命令未执行`.slice(0, 400)).catch(() => {});
     }
   }
@@ -3606,7 +3671,7 @@ const server = http.createServer(async (req, res) => {
     // 此前桥拿 /api/status 当探活（限 1.5 秒），而大工作区的 status 要算几秒，于是每次工具调用
     // 都被自己的探活挡住，报"服务正忙"（DSH 那边的指令投不出去）。
     if (req.method === 'GET' && u.pathname === '/api/ping') {
-      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION });
+      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true } });
     }
     // 2026-12-02 诊断端点：某工作区的会话索引（只读会话目录）长什么样——排查"上报没送到 / 翻页没归档到"时先看这里
     if (req.method === 'GET' && u.pathname === '/api/session-index') {
@@ -3620,6 +3685,26 @@ const server = http.createServer(async (req, res) => {
         ms: Date.now() - t0,
         sample: items.slice(0, 8).map((x) => ({ sessionId: x.sessionId, updatedAt: new Date(x.updatedAt).toISOString(), sizeKB: Math.round((x.sizeBytes || 0) / 1024), sub: !!x.sub, quest: spawned.has(x.sessionId) })),
       });
+    }
+    // 单节点快照不消费 inbox，也不刷新 progress.md。只返回本次执行的判定。
+    if (req.method === 'GET' && u.pathname === '/api/node') {
+      const id = u.searchParams.get('node');
+      if (!id || !u.searchParams.get('ws')) return json(400, { error: '缺少 ws/node' });
+      const seconds = Math.min(25, Math.max(0, Number(u.searchParams.get('wait')) || 0));
+      let result = nodeSnapshot(wsKey, id);
+      const expected = u.searchParams.get('jobId') || result?.jobId;
+      const changed = () => expected && result && expected !== result.jobId;
+      const replaced = () => json(409, { error: 'job-changed', expected, current: result.jobId, id });
+      if (changed()) return replaced();
+      if (seconds && result && ['pending', 'running', 'ready'].includes(result.status)) {
+        await waitForNode(wsKey, id, seconds, res);
+        if (res.destroyed) return;
+        result = nodeSnapshot(wsKey, id);
+        if (changed()) return replaced();
+      }
+      if (!result) return json(404, { error: 'node-not-found', id });
+      return json(200, { ...result, terminal: !result.fixing && terminalStates.has(result.status),
+        waitExpired: seconds > 0 && ['pending', 'running', 'ready'].includes(result.status) });
     }
     if (req.method === 'GET' && u.pathname === '/api/status') {
       const state = buildState(wsKey);
@@ -3639,7 +3724,7 @@ const server = http.createServer(async (req, res) => {
       // 2026-10-29：按工作区取未读（防跨工作区串台）
       const _mine = [], _keep = [];
       for (const m of inbox) (m.wsKey === wsKey || !m.wsKey ? _mine : _keep).push(m);
-      inbox.length = 0; inbox.push(..._keep);
+      if (u.searchParams.get('peek') !== '1') { inbox.length = 0; inbox.push(..._keep); }
       const unread = _mine; // 取走即清
       writeProgress(wsKey, state); // 查询即刷新：progress.md 不再等下一个节点事件（排序/状态实时保鲜）
       // spawned：quest_spawn 派的子对话（2026-09-22 L3）——AI 与人都要能看见"谁在替我干活"。
@@ -3667,15 +3752,7 @@ const server = http.createServer(async (req, res) => {
           else verdictBuckets.infra++;   // timeout / cancelled / 未知
         } else if (n.status === 'timeout' || n.status === 'cancelled') verdictBuckets.infra++;
       }
-      // 2026-10-17 治理：节点挂派发者（一次遍历账本建映射，前端/消费方一眼看清是谁派的）
-      try {
-        const byMap = new Map();
-        for (const line2 of readLedgerEvents(wsKey)) {
-          let ev = line2; if (!ev) continue;
-          if ((ev.t === 'node.dispatched' || ev.t === 'quick.dispatched') && ev.node && ev.dispatchedBy) byMap.set(ev.node, String(ev.dispatchedBy));
-        }
-        for (const n of nodes) n.by = byMap.get(n.id) || '';
-      } catch {}
+      for (const n of nodes) n.by ??= ''; // buildState 已在本次回放中记录署名
       return json(200, {
         asOf: new Date().toISOString(),   // 2026-09-23（kl P2）：快照时刻——汇总与实况赛跑时,消费方能自判新鲜度
         plan: { workspace: plan.meta?.workspace || ws, title: plan.meta?.title || '', nodes, closedAt: state.closedAt || null, closedReason: state.closedReason || '' },
@@ -3848,60 +3925,69 @@ const server = http.createServer(async (req, res) => {
     // v0.3 门禁：白名单直通 / 白天挂起 QQ 确认 / 夜间自批（reason+额度）
     if (req.method === 'POST' && u.pathname === '/api/run') {
       const b = await readBody(req);
-      if (!b.command || !b.cwd) return json(400, { ok: false, error: '缺少 command/cwd' });
-      if (String(b.command).length > CMD_MAX_CHARS) {
-        return json(200, {
-          ok: false,
-          error: `命令 ${String(b.command).length} 字符超过上限 ${CMD_MAX_CHARS}：请把多段流水写进工作区脚本（python / bash）再一次派发，或拆成多次 quest_run。长链式命令既容易出错，判定器/修复器也处理不了。`,
-        });
+      const scope = u.searchParams.get('ws') || b.cwd;
+      if (b.requestId !== undefined && (!scope || !path.isAbsolute(scope))) {
+        return json(400, { ok: false, error: 'requestId 需要绝对工作区路径' });
       }
-      const node = {
-        id: `quick-${String(b.title || b.command).slice(0, 40).replace(/[^\w一-龥-]/g, '_')}-${Date.now().toString(36)}`,
-        command: String(b.command), cwd: b.cwd,
-        expectMinutes: Number(b.expectMinutes) || 30, quiet: b.quiet === true,
-        autoFix: b.autoFix === true, fixBudget: 2,
-        progressMinutes: Number(b.progressMinutes) || 0,   // F1：进度推送（分钟，0=关）
-        handoff: String(b.handoff || '快速单发任务').slice(0, 2000),
-        success: String(b.success || '').slice(0, 300),
-        after: [], when: '', watchRules: [],
-        shell: b.shell === 'wsl' ? 'wsl' : 'windows',
-      };
-      const wsKey2 = wsKeyOf(b.cwd);
-      // 2026-10-08 三件套之三：同脚本并发预检——同一脚本已在跑就拒单
-      // （§5.18 事故：两会话并发同脚本，"先删后写"空窗互踩产物 + 重复回执）。
-      const lockHit = checkScriptLock(wsKey2, node.command, node.id);
-      if (lockHit) {
-        return json(200, {
-          ok: false,
-          error: `同脚本已在跑：${lockHit.held.node}（${lockHit.key}，起于 ${new Date(lockHit.held.startedAt).toTimeString().slice(0, 5)}）。已拒绝并发派发——等它完成（quest_status 看 running），或给本任务换产物文件名/加区分参数后重试。`,
-        });
-      }
-      // 2026-10-08 M3：连败熔断——同前缀 quick 在窗口内连续 startup/preflight 失败 ≥ 阈值即拒单，
-      // 提示派发端先探针复现、排查命令写法（车道/中文路径被预检截断/-c 内联不可静态审查）。
-      const strike = startupStrike(wsKey2, node);
-      if (strike) {
-        return json(200, {
-          ok: false,
-          error: `连败熔断：同前缀节点最近 ${CFG.judge?.startupStrikeMin ?? 30} 分钟已连续 ${strike.n} 次 startup/preflight 失败（最近一次：${strike.why || 'startup-failed'}）。继续盲试只会产出同样的秒败回执——请先用 quest_probe 复现命令排查写法（车道 shell 与路径匹配、路径含中文会被预检截断、-c 内联不可静态审查），确认能跑通再派。阈值可调：quest-config.json 的 judge.startupStrike / startupStrikeMin。`,
-        });
-      }
-      const cls = runGateCfg.enabled === false ? { level: 'ok' } : classifyRunCommand(node.command, node.cwd);
-      if (cls.level !== 'ok') {
-        const night = tryNightSelfApprove(wsKey2, node, b);
-        if (night?.approved) {
-          const rN = await launchQuickRun(wsKey2, node, b);
-          if (rN && rN.ok === false) return json(200, { ok: false, error: rN.error });
-          return json(200, { ok: true, nodeId: node.id, gate: 'night-self-approved' });
+      const receipt = await dispatchOnce(b.requestId === undefined ? null : dirOf(wsKeyOf(scope)), u.pathname, b, async reply => {
+        if (!b.command || !b.cwd) return reply(400, { ok: false, error: '缺少 command/cwd' });
+        if (String(b.command).length > CMD_MAX_CHARS) {
+          return reply(200, {
+            ok: false,
+            error: `命令 ${String(b.command).length} 字符超过上限 ${CMD_MAX_CHARS}：请把多段流水写进工作区脚本（python / bash）再一次派发，或拆成多次 quest_run。长链式命令既容易出错，判定器/修复器也处理不了。`,
+          });
         }
-        const rec = submitRunForConfirm(wsKey2, node, b, cls);
-        return json(200, {
-          ok: true, nodeId: node.id, gate: 'pending-confirm', gateId: rec.id,
-          note: night?.blocked || `命令不在白名单（${cls.why}），已推送 owner QQ 等确认，${runGateCfg.dayTimeoutMinutes} 分钟不确认自动作废。改写成白名单形式（解释器跑工作区内脚本）可直接跑。`,
-        });
-      }
-      const rW = await launchQuickRun(wsKey2, node, b);
-      if (rW && rW.ok === false) return json(200, { ok: false, error: rW.error });
-      return json(200, { ok: true, nodeId: node.id, gate: 'whitelist' });
+        const node = {
+          id: `quick-${String(b.title || b.command).slice(0, 40).replace(/[^\w一-龥-]/g, '_')}-${nextSubmissionId()}`,
+          command: String(b.command), cwd: b.cwd,
+          expectMinutes: Number(b.expectMinutes) || 30, quiet: b.quiet === true,
+          autoFix: b.autoFix === true, fixBudget: 2,
+          progressMinutes: Number(b.progressMinutes) || 0,   // F1：进度推送（分钟，0=关）
+          handoff: String(b.handoff || '快速单发任务').slice(0, 2000),
+          success: String(b.success || '').slice(0, 300),
+          after: [], when: '', watchRules: [],
+          shell: b.shell === 'wsl' ? 'wsl' : 'windows',
+        };
+        // 显式 ws 是账本归属，cwd 可以是实验子目录。旧请求未带 ws 时仍按 cwd。
+        node.workspace = u.searchParams.get('ws') || b.cwd;
+        const wsKey2 = wsKeyOf(node.workspace);
+        // 2026-10-08 三件套之三：同脚本并发预检——同一脚本已在跑就拒单
+        // （§5.18 事故：两会话并发同脚本，"先删后写"空窗互踩产物 + 重复回执）。
+        const lockHit = checkScriptLock(wsKey2, node.command, node.id);
+        if (lockHit) {
+          return reply(200, {
+            ok: false,
+            error: `同脚本已在跑：${lockHit.held.node}（${lockHit.key}，起于 ${new Date(lockHit.held.startedAt).toTimeString().slice(0, 5)}）。已拒绝并发派发——等它完成（quest_status 看 running），或给本任务换产物文件名/加区分参数后重试。`,
+          });
+        }
+        // 2026-10-08 M3：连败熔断——同前缀 quick 在窗口内连续 startup/preflight 失败 ≥ 阈值即拒单，
+        // 提示派发端先探针复现、排查命令写法（车道/中文路径被预检截断/-c 内联不可静态审查）。
+        const strike = startupStrike(wsKey2, node);
+        if (strike) {
+          return reply(200, {
+            ok: false,
+            error: `连败熔断：同前缀节点最近 ${CFG.judge?.startupStrikeMin ?? 30} 分钟已连续 ${strike.n} 次 startup/preflight 失败（最近一次：${strike.why || 'startup-failed'}）。继续盲试只会产出同样的秒败回执——请先用 quest_probe 复现命令排查写法（车道 shell 与路径匹配、路径含中文会被预检截断、-c 内联不可静态审查），确认能跑通再派。阈值可调：quest-config.json 的 judge.startupStrike / startupStrikeMin。`,
+          });
+        }
+        const cls = runGateCfg.enabled === false ? { level: 'ok' } : classifyRunCommand(node.command, node.cwd);
+        if (cls.level !== 'ok') {
+          const night = tryNightSelfApprove(wsKey2, node, b);
+          if (night?.approved) {
+            const rN = await launchQuickRun(wsKey2, node, b);
+            if (rN && rN.ok === false) return reply(200, { ok: false, error: rN.error });
+            return reply(200, { ok: true, nodeId: node.id, jobId: rN.jobId, gate: 'night-self-approved' });
+          }
+          const rec = submitRunForConfirm(wsKey2, node, b, cls);
+          return reply(200, {
+            ok: true, nodeId: node.id, gate: 'pending-confirm', gateId: rec.id,
+            note: night?.blocked || `命令不在白名单（${cls.why}），已推送 owner QQ 等确认，${runGateCfg.dayTimeoutMinutes} 分钟不确认自动作废。改写成白名单形式（解释器跑工作区内脚本）可直接跑。`,
+          });
+        }
+        const rW = await launchQuickRun(wsKey2, node, b);
+        if (rW && rW.ok === false) return reply(200, { ok: false, error: rW.error });
+        return reply(200, { ok: true, nodeId: node.id, jobId: rW.jobId, gate: 'whitelist' });
+      });
+      return json(receipt.code, receipt.body);
     }
     // v0.3 门禁裁决：/q确认 /q拒绝 的后端
     if (req.method === 'POST' && u.pathname === '/api/gate/decide') {
@@ -3930,15 +4016,15 @@ const server = http.createServer(async (req, res) => {
       if (b.approve) {
         rec.status = 'approved'; saveRunGate();
         appendEvent(rec.wsKey, { t: 'gate.approved', node: rec.node.id, gateId: rec.id });
-        pushInbox({ node: rec.node.id, verdict: 'gate-approved', gateId: rec.id });
+        pushInbox({ wsKey: rec.wsKey, node: rec.node.id, verdict: 'gate-approved', gateId: rec.id });
         qqPush(rec.wsKey, `[✅ 已放行] ${rec.node.id}（${rec.id}）\n命令：${rec.command.slice(0, 200)}\n开始执行，照常走判定/总结/通知`.slice(0, 500)).catch(() => {});
-        const rA = await launchQuickRun(rec.wsKey, rec.node, { title: rec.title });
+        const rA = await launchQuickRun(rec.wsKey, rec.node, { title: rec.title, dispatchedBy: rec.dispatchedBy, requestId: rec.requestId });
         if (rA && rA.ok === false) return json(200, { ok: false, action: 'preflight-failed', error: rA.error });
         return json(200, { ok: true, action: 'dispatched', nodeId: rec.node.id });
       }
       rec.status = 'rejected'; saveRunGate();
       appendEvent(rec.wsKey, { t: 'gate.rejected', node: rec.node.id, gateId: rec.id });
-      pushInbox({ node: rec.node.id, verdict: 'gate-rejected', gateId: rec.id });
+      pushInbox({ wsKey: rec.wsKey, node: rec.node.id, verdict: 'gate-rejected', gateId: rec.id });
       qqPush(rec.wsKey, `[🚫 已作废] ${rec.node.id}（${rec.id}）\n命令从未执行`.slice(0, 400)).catch(() => {});
       return json(200, { ok: true, action: 'rejected' });
     }
@@ -4695,7 +4781,7 @@ const server = http.createServer(async (req, res) => {
             return json(200, { ok: true, mainSessionId: sid, note: !curMain ? '首次注册主对话（此前无人在位）' : (curMain === sid ? '你已在位（幂等）' : '主对话已指定（用户授权）') });
           }
           // 已有他人在位：需要用户确认
-          const id = 'rg-' + Date.now().toString(36);
+          const id = 'rg-' + nextSubmissionId();
           roleGate.pending = (roleGate.pending || []).filter((r) => r.status !== 'pending' || Date.now() - r.at < 30 * 60000);
           roleGate.pending.push({ id, wsKey, sessionId: sid, prev: curMain, at: Date.now(), status: 'pending' });
           saveRoleGate();
@@ -4741,6 +4827,7 @@ const server = http.createServer(async (req, res) => {
     // P1-4：人工终止。杀树 + cancelled 独立终态（fixer 无视，绝不续杯），worker/总结全部静默。
     if (req.method === 'POST' && u.pathname === '/api/cancel') {
       const body = await readBody(req);
+      if (body.jobId && body.tag) return json(400, { error: 'jobId 仅用于单节点取消' });
       // 2026-09-23（kl P7）：tag 批量收线——节点 id 前缀/片段匹配（大小写不敏感），
       // 在跑的逐个走正常杀树；非终态（pending/frozen/ready）的直接落 cancelled 终态。
       // 典型场景：一批被取代的 quick-xxx_*_* 分散节点，不用一个个挑。
@@ -4775,8 +4862,12 @@ const server = http.createServer(async (req, res) => {
         if (r.error) return json(404, { ok: false, error: r.error, matches: r.matches });
         if (r.resolvedFrom) log(`cancel: 「${r.resolvedFrom}」→ ${r.id}`);
         body.node = r.id;
+        if (body.jobId && body.jobId !== st0.nodes[r.id]?.jobId) {
+          return json(409, { error: 'job-changed', expected: body.jobId, current: st0.nodes[r.id]?.jobId });
+        }
       }
       const job = activeJobs.get(`${wsKey}|${body.node}`);
+      if (!job && body.jobId) return json(409, { error: 'job-not-active' });
       if (!job) {
         // 账本说它已终结，但进程可能还活着——例如重启后认领之前的窗口，
         // 或外层 wsl.exe 被杀而 systemd 单元仍在跑（判 timeout 后负载继续）。
@@ -4810,44 +4901,51 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && u.pathname === '/api/dispatch') {
       const body = await readBody(req);
-      const state = buildState(wsKey);
-      const plan = state.plan ? parsePlan(state.plan) : null;
-      {
-        const r = resolveNodeId((plan?.nodes || []).map((n) => n.id), body.node);
-        if (r.error) return json(404, { ok: false, error: r.error, matches: r.matches });
-        if (r.resolvedFrom) log(`dispatch: 「${r.resolvedFrom}」→ ${r.id}`);
-        body.node = r.id;
+      const scope = u.searchParams.get('ws');
+      if (body.requestId !== undefined && (!scope || !path.isAbsolute(scope))) {
+        return json(400, { ok: false, error: 'requestId 需要绝对工作区路径' });
       }
-      const node = plan?.nodes.find((n) => n.id === body.node);
-      if (!node) return json(404, { ok: false, error: `节点 ${body.node} 不在当前 plan.md 里` });
-      const st = state.nodes[node.id]?.status;
-      if (st === 'running') return json(409, { ok: false, error: '该节点已在运行' });
-      // 2026-10-08 三件套之三：同脚本并发锁（plan 节点派发同受约束）
-      const lockHit2 = checkScriptLock(wsKey, node.command, node.id);
-      if (lockHit2) {
-        return json(409, {
-          ok: false,
-          error: `同脚本已在跑：${lockHit2.held.node}（${lockHit2.key}）。已拒绝并发派发——等它完成或调整产物命名后重试。`,
-        });
-      }
-      acquireScriptLock(wsKey, node.id, node.command);
-      // 2026-09-09：显式派发冻结节点 = 人工解冻（重派上游后下游自动复活）。
-      // 解冻自身 + 沿 after 边可达的所有冻结后代。
-      if (st === 'frozen' || st === 'ready' || st === 'failed' || st === 'timeout') {
-        const reach = new Set([node.id]);
-        for (;;) {
-          const add = plan.nodes.filter((n2) => (n2.after ?? []).some((a) => reach.has(a)) && !reach.has(n2.id)).map((n2) => n2.id);
-          if (!add.length) break;
-          for (const a of add) reach.add(a);
+      const receipt = await dispatchOnce(body.requestId === undefined ? null : dirOf(wsKeyOf(scope)), u.pathname, body, async reply => {
+        const state = buildState(wsKey);
+        const plan = state.plan ? parsePlan(state.plan) : null;
+        {
+          const r = resolveNodeId((plan?.nodes || []).map((n) => n.id), body.node);
+          if (r.error) return reply(404, { ok: false, error: r.error, matches: r.matches });
+          if (r.resolvedFrom) log(`dispatch: 「${r.resolvedFrom}」→ ${r.id}`);
+          body.node = r.id;
         }
-        for (const id of reach) {
-          if (['frozen', 'ready'].includes(state.nodes[id]?.status ?? '')) appendEvent(wsKey, { t: 'node.unfrozen', node: id });
+        const node = plan?.nodes.find((n) => n.id === body.node);
+        if (!node) return reply(404, { ok: false, error: `节点 ${body.node} 不在当前 plan.md 里` });
+        const st = state.nodes[node.id]?.status;
+        if (st === 'running' || activeJobs.has(wsKey + '|' + node.id) || scriptLocks.get(wsKey)?.get(scriptKeyOf(node.command))?.node === node.id) return reply(409, { ok: false, error: '该节点已在运行' });
+        // 2026-10-08 三件套之三：同脚本并发锁（plan 节点派发同受约束）
+        const lockHit2 = checkScriptLock(wsKey, node.command, node.id);
+        if (lockHit2) {
+          return reply(409, {
+            ok: false,
+            error: `同脚本已在跑：${lockHit2.held.node}（${lockHit2.key}）。已拒绝并发派发——等它完成或调整产物命名后重试。`,
+          });
         }
-      }
-      // dispatchedBy 必须透传（2026-09-20 补洞：此处只传 runId，插件/QQ 桥带来的署名被丢弃——
-      // plan 节点是主流用法，丢了署名等于署名回执制对正式任务全线失效）。
-      const r = await dispatchJob(wsKey, node, { runId: body.runId, dispatchedBy: body.dispatchedBy, explicit: true });
-      return json(200, r);
+        acquireScriptLock(wsKey, node.id, node.command);
+        // 2026-09-09：显式派发冻结节点 = 人工解冻（重派上游后下游自动复活）。
+        // 解冻自身 + 沿 after 边可达的所有冻结后代。
+        if (st === 'frozen' || st === 'ready' || st === 'failed' || st === 'timeout') {
+          const reach = new Set([node.id]);
+          for (;;) {
+            const add = plan.nodes.filter((n2) => (n2.after ?? []).some((a) => reach.has(a)) && !reach.has(n2.id)).map((n2) => n2.id);
+            if (!add.length) break;
+            for (const a of add) reach.add(a);
+          }
+          for (const id of reach) {
+            if (['frozen', 'ready'].includes(state.nodes[id]?.status ?? '')) appendEvent(wsKey, { t: 'node.unfrozen', node: id });
+          }
+        }
+        // dispatchedBy 必须透传（2026-09-20 补洞：此处只传 runId，插件/QQ 桥带来的署名被丢弃——
+        // plan 节点是主流用法，丢了署名等于署名回执制对正式任务全线失效）。
+        const r = await dispatchJob(wsKey, node, { runId: body.runId, requestId: body.requestId, dispatchedBy: body.dispatchedBy, explicit: true });
+        return reply(200, { ...r, nodeId: node.id });
+      });
+      return json(receipt.code, receipt.body);
     }
     if (req.method === 'GET' && u.pathname === '/api/log') {
       let node = u.searchParams.get('node') || '';

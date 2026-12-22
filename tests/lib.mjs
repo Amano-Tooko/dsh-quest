@@ -30,6 +30,8 @@ export async function startSandbox({ name, port, wsDirs = ['ws'], extraConfig = 
     ws[d] = p.replace(/\\/g, '/');
   }
   fs.writeFileSync(path.join(home, 'quest-config.json'), JSON.stringify({
+    // 关闭 IM 不会阻止 DSH 收尾/失败上报。只有显式配置 stub 的测试才可连接 DSH。
+    dshBaseUrl: 'http://127.0.0.1:1', dshHome: path.join(home, 'test-dsh'), dshToken: 'sandbox-only',
     port, workerBackend: 'off', fixerBackend: 'off', workersEnabled: false, notify: { kind: 'off' }, judge: { graceMs: 0 }, ...extraConfig,
   }, null, 2));
   const proc = spawn(process.execPath, [SERVER, '--home', home, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });

@@ -1,0 +1,12 @@
+{
+  "name": "dsh-quest-local",
+  "interface": { "displayName": "Quest" },
+  "plugins": [
+    {
+      "name": "quest",
+      "source": { "source": "local", "path": "./plugins/quest" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

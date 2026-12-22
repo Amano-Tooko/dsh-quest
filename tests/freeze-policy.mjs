@@ -1,9 +1,10 @@
 // tests/freeze-policy.mjs —— plan 覆盖保护(409/force) 与 freeze_on: hard-fail-only
+import fs from 'node:fs';
 import { startSandbox, waitFor, suite, ledgerOf, sleep } from './lib.mjs';
 
 const PORT = 3124;
 const s = suite('freeze-policy');
-const sb = await startSandbox({ name: 'freeze-policy', port: PORT, wsDirs: ['ws-a', 'ws-b', 'ws-c', 'ws-d'], extraConfig: { runGate: { enabled: false } } });
+const sb = await startSandbox({ name: 'freeze-policy-' + process.pid, port: PORT, wsDirs: ['ws-a', 'ws-b', 'ws-c', 'ws-d'], extraConfig: { runGate: { enabled: false } } });
 const st = async (ws, id) => (await sb.status(ws)).find((n) => n.id === id);
 const TERMINAL = ['completed', 'failed', 'timeout', 'cancelled', 'frozen', 'skipped'];
 const node = (id, command, extra = '') => `---node: ${id}---\ncommand: ${command}\ncwd: {{WS}}\nexpect_minutes: 1\n${extra}\n`;
@@ -12,23 +13,26 @@ try {
   // ── ⑦ plan 覆盖保护 ────────────────────────────────────────────────────
   const C = sb.ws['ws-c'];
   const plan = (nodes) => `workspace: ${C}\n` + nodes.map((n) => node(n.id, n.command, n.extra || '').replace('{{WS}}', C)).join('\n');
-  let r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }, { id: 'b', command: 'cmd /c echo b-run' }, { id: 'c', command: 'cmd /c echo done!' }]) });
+  let r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }, { id: 'b', command: 'cmd /c echo b-run' }, { id: 'c', command: 'cmd /c echo c done!' }]) });
   s.check('⑦ 首次写 plan 通过', r.json.ok === true, `status=${r.status}`);
 
-  await sb.api('POST', `/api/dispatch?ws=${encodeURIComponent(C)}`, { node: 'a' });
-  await sb.api('POST', `/api/dispatch?ws=${encodeURIComponent(C)}`, { node: 'c' });
+  // 两个并行节点需有独立命令，避免同脚本锁让覆盖保护的前置条件失效。
+  for (const node of ['a', 'c']) {
+    const sent = await sb.api('POST', '/api/dispatch?ws=' + encodeURIComponent(C), { node });
+    s.check('⑦ 前置派发 ' + node, sent.json.ok === true, sent.json.error);
+  }
   const done = await waitFor(async () => {
     for (const id of ['a', 'c']) if ((await st(C, id))?.status !== 'completed') return false;
     return true;
   }, 40000);
   s.check('⑦ 前置：a/c 跑成 completed', done, `a=${(await st(C, 'a'))?.status} c=${(await st(C, 'c'))?.status}`);
 
-  r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }, { id: 'c', command: 'cmd /c echo done!' }]) });
+  r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }, { id: 'c', command: 'cmd /c echo c done!' }]) });
   s.check('⑦ 丢未完成节点 → 409 拦截', r.status === 409 && (r.json.dropped || []).some((d) => d.id === 'b'), `status=${r.status} dropped=${JSON.stringify(r.json.dropped)}`);
   s.check('⑦ 已完成的节点不拦', !(r.json.dropped || []).some((d) => d.id === 'a'), `dropped=${JSON.stringify(r.json.dropped)}`);
   s.check('⑦ 409 带可操作 hint', typeof r.json.hint === 'string' && r.json.hint.includes('force'), String(r.json.hint).slice(0, 40));
 
-  r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }, { id: 'c', command: 'cmd /c echo done!' }]), force: true });
+  r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }, { id: 'c', command: 'cmd /c echo c done!' }]), force: true });
   s.check('⑦ force:true 放行', r.json.ok === true, `status=${r.status}`);
   r = await sb.api('POST', `/api/plan?ws=${encodeURIComponent(C)}`, { markdown: plan([{ id: 'a', command: 'cmd /c echo done!' }]) });
   s.check('⑦ 只丢已完成节点 → 不拦', r.json.ok === true, `status=${r.status}`);
@@ -44,6 +48,8 @@ try {
   const A = sb.ws['ws-a'];
   await sb.api('POST', `/api/plan?ws=${encodeURIComponent(A)}`, { markdown: chain(A, 'freeze_on: hard-fail-only') });
   await sleep(1200); // 让 plan.md 离开"运行窗口"（判定器已排除台账，但保持真实时序）
+  // 其他会话同时写的收尾报告不能充当训练产物。
+  fs.writeFileSync(A + '/line-summary-2026-12-22.md', 'Quest report');
   await sb.api('POST', `/api/dispatch?ws=${encodeURIComponent(A)}`, { node: 'up' });
   s.check('②c A 上游判为 suspect', (await upSuspect(A)) === 'suspect', `up=${(await st(A, 'up'))?.via}`);
   const downRan = await waitFor(async () => ['running', 'completed', 'failed'].includes((await st(A, 'down'))?.status), 25000);

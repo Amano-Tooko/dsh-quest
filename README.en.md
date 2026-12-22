@@ -68,7 +68,7 @@ the machine checks your success criterion when they finish, and a receipt goes b
 - **Runtime guards** — `watch_rules` watch NaN/OOM (optional kill), `progress_minutes` pushes progress, five-level verdict, timeout guard.
 - **Reboot recovery** — tasks cut off by a machine restart are detected; with `resume_on_boot` they can be resumed.
 - **Provider-agnostic notifications** — bridge / webhook (Telegram / DingTalk / Feishu / WeCom / ntfy templates included).
-- **17 MCP tools, client-neutral** — Claude Code / Codex / ZCode / Cursor can all drive it; the quest engine itself needs no model at all.
+- **19 MCP tools, client-neutral** — Claude Code / Codex / ZCode / Cursor can all drive it; the quest engine itself needs no model at all.
 
 ## Quick start
 

@@ -21,6 +21,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 
+// MCP 进程可能跨线程复用；没有可靠线程 ID 时只标记客户端，不猜 DSH session。
+const thread = process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID || '';
+function isCodex() {
+  if (process.env.QUEST_CLIENT) return process.env.QUEST_CLIENT === 'codex';
+  const name = server.server.getClientVersion()?.name || '';
+  return /^codex(?:$|[-_ ])/i.test(name) || (!!thread && !/^(?:dsh|claude|cursor|zcode)/i.test(name));
+}
+const defaultBy = () => isCodex() ? 'codex:' + (/^[a-zA-Z0-9_-]{1,100}$/.test(thread) ? thread : 'local') : undefined;
+const byHelp = '派发者署名。Codex 自动署名，可传 codex:<线程标识>，未知时 codex:local；DSH 用 session-…；ZCode 用 zcode:glm。';
 const QUEST_HOME = process.env.QUEST_HOME || path.join(os.homedir(), '.dsh', 'quests');
 const BASE = (process.env.QUEST_URL || 'http://127.0.0.1:3110').replace(/\/+$/, '');
 
@@ -113,7 +122,10 @@ async function ensureQuestServiceOnce() {
   return st;   // 拉起没成功：工具调用会返回"服务不可达"的明确错误（可查 autostart 日志）
 }
 
-async function q(method, pathname, body, timeoutMs = 60000) {
+async function q(method, pathname, body, timeoutMs = 60000, signal) {
+  if (method === 'POST' && isCodex() && !new URL(pathname, BASE).searchParams.get('ws')?.trim()) {
+    return { error: 'Codex 写操作必须指定 ws 工作区，避免误用最近活跃工作区' };
+  }
   // 首次调用时才确认 / 自举本体（不挡握手，见 ensureQuestService 上方说明）
   const st = await ensureQuestService();
   if (st !== 'ok') {
@@ -122,6 +134,12 @@ async function q(method, pathname, body, timeoutMs = 60000) {
       ? { error: true, message: `quest 服务没在运行（${BASE}），自动拉起也没成功——可查 ${path.join(QUEST_HOME, 'service-autostart.log')}` }
       : { error: true, message: `quest 服务正忙（${BASE} 端口有人应答，但 ${BUSY_WAIT_MS / 1000} 秒内没回话），稍后重试` };
   }
+  if (body?.requestId !== undefined || body?.jobId) {
+    const info = await q('GET', '/api/ping');
+    if (info.error) return info;
+    if (body.jobId && !info.capabilities?.guardedCancel) return { error: '服务不支持 jobId 保护，本次未取消任务' };
+    if (body.requestId !== undefined && !info.capabilities?.requestId) return { error: '旧版 Quest 服务不支持安全重试，本次未派单。请先升级服务。' };
+  }
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeoutMs);
   try {
@@ -129,7 +147,7 @@ async function q(method, pathname, body, timeoutMs = 60000) {
       method,
       headers: { 'x-quest-token': token(), 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: ac.signal,
+      signal: signal ? AbortSignal.any([signal, ac.signal]) : ac.signal,
     });
     const text = await resp.text();
     let json;
@@ -154,6 +172,25 @@ function pkgVersion() {
 }
 const server = new McpServer({ name: 'quest', version: pkgVersion() });
 
+const requestKey = z.string().regex(/^[a-zA-Z0-9._:-]{1,128}$/).optional()
+  .describe('每次新派单生成唯一 ID，响应丢失时用原 ID 和原参数重试，主动重跑换新 ID');
+server.tool(
+  'quest_capabilities',
+  '检查当前 MCP 桥、运行中的 Quest 服务和回执能力，不派单、不消费未读。',
+  {},
+  async () => {
+    const r = await q('GET', '/api/ping');
+    if (r.error) return fail(r);
+    return ok({
+      bridgeVersion: pkgVersion(), serviceVersion: r.questVersion,
+      client: isCodex() ? 'codex' : server.server.getClientVersion()?.name,
+      capabilities: r.capabilities || {}, legacy: !r.capabilities,
+      defaultBy: defaultBy(), receipt: isCodex() ? 'pull' : 'client-dependent',
+      codexWake: false, spawnTarget: 'dsh',
+    });
+  },
+);
+
 server.tool(
   'quest_plan',
   '写入任务线 plan.md（多节点流水线：依赖链 after、条件分支 when、自动修复 auto_fix、盯梢 watch_rules、WSL 车道 shell、冻结策略 freeze_on）。整体替换当前工作区的计划。若新计划会丢掉旧计划里未完成（非 completed）的节点，服务端会返回 409 并列出是被丢的哪些节点——先确认这是你要的，再带 force:true 重提交；不要把 409 当故障盲目重试。★节点格式（解析器只认这个，散文式 Markdown 会解析出 0 个节点）：每个节点以字面行 ---node: 节点id--- 开头，字段用行首裸 key（不要列表符号/反引号）：command: 完整命令行｜cwd: 工作目录｜success: 判据关键词(纯ASCII)｜expect_minutes: 估时｜after: 上游节点id逗号分隔｜auto_fix: true｜handoff: | 后跟缩进交接(角色/验证什么/指标/产物在哪/坑)。★意图节点：代码没写好时可不写 command，改写 intent: <要做什么一句话>——节点成 draft 状态上画布，派子对话按 handoff 施工后 quest_specify 回填命令即可派发（别因为"代码还没写"就绕开 plan 用 run/quick）。★when 条件分支语法（引用格式必须精确，写错会静默跳过下游）：when: 上游id.verdict == ok（或 != / 其它 verdict 值），或 when: 上游id.metrics.指标键 < 0.05（==/!=/<=/>=/</>，指标须是日志里会被提取的数值如 loss_last）——上游不满足条件时本节点自动 skip（适合过夜链"A 失败自动兜底 B"）。多节点 = 多个 ---node:--- 块。完整模板见 dsh-plugins/quest/PLAN-TEMPLATE.md',
@@ -169,11 +206,12 @@ server.tool(
   '派发/重派任务线里的某个节点（后台执行，不等待结束）。',
   {
     node: z.string().describe('节点 id'),
-    by: z.string().optional().describe('★署名（强烈建议传）：回执精确投给署名者。DSH 会话传自己的 sessionId；ZCode/GLM 传 zcode:glm'),
+    requestId: requestKey,
+    by: z.string().optional().describe(byHelp),
     ws: z.string().optional().describe('工作区绝对路径'),
   },
-  async ({ node, by, ws }) => {
-    const r = await q('POST', `/api/dispatch?ws=${encodeURIComponent(ws || '')}`, { node, dispatchedBy: by || undefined });
+  async ({ node, by, ws, requestId }) => {
+    const r = await q('POST', `/api/dispatch?ws=${encodeURIComponent(ws || '')}`, { node, requestId, dispatchedBy: by?.trim() || defaultBy() });
     return r.error ? fail(r) : ok(r);
   },
 );
@@ -234,14 +272,14 @@ server.tool(
     ws: z.string().optional().describe('工作区绝对路径'),
   },
   async (a) => {
-    const r = await q('POST', `/api/specify?ws=${encodeURIComponent(a.ws || '')}`, { node: a.node, command: a.command, success: a.success, by: a.by });
+    const r = await q('POST', `/api/specify?ws=${encodeURIComponent(a.ws || '')}`, { node: a.node, command: a.command, success: a.success, by: a.by || defaultBy() });
     return r.error ? fail(r) : ok(r);
   },
 );
 
 server.tool(
   'quest_run',
-  '快速单发：不写任务线，直接后台跑一个命令（含判定 + 总结 + 通知）。适合已定型的单个长任务。派发后不要再轮询，任务结束会通知。',
+  '快速单发：不写任务线，直接后台跑一个命令（含判定 + 总结 + 通知）。适合已定型的单个长任务。保存 nodeId。Codex 用 quest_wait 取结果，不能假定会话被自动唤醒。',
   {
     command: z.string().describe('完整命令（解释器用绝对路径）'),
     cwd: z.string().describe('工作目录'),
@@ -252,14 +290,15 @@ server.tool(
     success: z.string().optional().describe('成功判据（白话即可）：引号关键词 / 文件名通配 / 指标阈值，会被判定器强制核对'),
     auto_fix: z.boolean().optional().describe('失败后是否自动修复'),
     shell: z.enum(['windows', 'wsl']).optional().describe('在 Windows 还是 WSL 里执行'),
-    by: z.string().optional().describe('★署名（强烈建议传）：回执精确投给署名者。DSH 会话传自己的 sessionId（session-…）；ZCode/GLM 等外部 harness 传 zcode:glm（回执静默留痕）。不传则兜底投主对话，烧它上下文'),
+    requestId: requestKey,
+    by: z.string().optional().describe(byHelp),
     ws: z.string().optional().describe('工作区绝对路径（缺省用 cwd）'),
   },
   async (a) => {
     const r = await q('POST', `/api/run?ws=${encodeURIComponent(a.ws || a.cwd)}`, {
       command: a.command, cwd: a.cwd, title: a.title, reason: a.reason,
       expectMinutes: a.expect_minutes, handoff: a.handoff, success: a.success, autoFix: a.auto_fix, shell: a.shell,
-      dispatchedBy: a.by || undefined,
+      requestId: a.requestId, dispatchedBy: a.by?.trim() || defaultBy(),
     });
     return r.error ? fail(r) : ok(r);
   },
@@ -303,7 +342,7 @@ server.tool(
   },
   async (a) => {
     const r = await q('POST', `/api/track?ws=${encodeURIComponent(a.ws || a.cwd || '')}`, {
-      title: a.title, status: a.status, taskId: a.taskId, note: a.note, source: a.source || 'zcode',
+      title: a.title, status: a.status, taskId: a.taskId, note: a.note, source: a.source || (isCodex() ? 'codex' : 'zcode'),
     });
     return r.error ? fail(r) : ok(r);
   },
@@ -345,7 +384,7 @@ server.tool(
     verbose: z.boolean().optional().describe('true=返回全部节点明细（很大）；缺省=false 只回摘要'),
   },
   async ({ ws, verbose }) => {
-    const r = await q('GET', `/api/status?ws=${encodeURIComponent(ws || '')}`);
+    const r = await q('GET', `/api/status?ws=${encodeURIComponent(ws || '')}${isCodex() ? '&peek=1' : ''}`);
     if (r.error) return fail(r);
     if (verbose) return ok(r);
     // brief：省 token 的默认视图（2026-09-15 实测全量 28.9 万字符 → 摘要几百字符）
@@ -363,11 +402,35 @@ server.tool(
       workspace: r.plan?.workspace || ws || '', title: r.plan?.title || '',
       line: { active: line.active, counts: line.counts, idleMinutes: line.idleMinutes, quiet: line.quiet, dsh: line.dsh },
       running, bad,
+      recent: nodes.filter(n => n.status === 'completed')
+        .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt))).slice(0, 5)
+        .map(({ id, by, verdict, completedAt }) => ({ id, by, verdict, completedAt })),
       plan: { nodes: planNodes, closedAt: r.plan?.closedAt || null },
       unread: (r.unread || []).slice(0, 10),
       totals: { nodes: nodes.length, ...(c || {}) },
       hint: '这是摘要视图；要全部节点明细用 verbose:true，要某个节点日志用 quest_log',
     });
+  },
+);
+
+// 一次限时请求，服务端按节点唤醒，不消费其他客户端的未读回执。
+server.tool(
+  'quest_wait',
+  '按 ws 和节点 ID 取回状态与判定。seconds=0 立即查，默认等 10 秒。等待到期不会终止任务。遇审批、冻结或草稿立即返回。',
+  {
+    ws: z.string().trim().min(1).describe('派单时的工作区绝对路径'),
+    node: z.string().trim().min(1).describe('quest_run 返回的 nodeId 或计划节点 ID'),
+    jobId: z.string().min(1).optional().describe('锁定某次执行；节点已重派时返回 job-changed'),
+    seconds: z.number().int().min(0).max(25).optional(),
+  },
+  async ({ ws, node, jobId, seconds = 10 }, { signal }) => {
+    const url = '/api/node?' + new URLSearchParams({ ws, node, wait: String(seconds), ...(jobId ? { jobId } : {}) });
+    const r = await q('GET', url, undefined, seconds * 1000 + 10000, signal);
+    if (signal.aborted) return fail('等待已取消，未取消后台任务');
+    if (r.status === 404 && r.error !== 'node-not-found') {
+      return fail('当前 Quest 服务不支持 /api/node，请升级并重启服务。可暂用 quest_status 和 quest_log。');
+    }
+    return r.error || r.id !== node || !r.status ? fail(r) : ok(r);
   },
 );
 
@@ -419,13 +482,15 @@ server.tool(
   '人工终止一个正在运行的节点（杀整棵进程树；不触发自动修复）。tag 参数可批量收线（id 含片段的：在跑杀树、pending/frozen 落 cancelled）。',
   {
     node: z.string().optional().describe('节点 id（与 tag 二选一）'),
+    jobId: z.string().min(1).optional().describe('单节点取消建议传，拒绝误杀新运行或已结束的进程'),
     tag: z.string().optional().describe('批量收线：节点 id 包含此片段的全部处理'),
     reason: z.string().optional().describe('终止原因（入账本+通知）'),
     ws: z.string().optional().describe('工作区绝对路径'),
   },
-  async ({ node, tag, reason, ws }) => {
+  async ({ node, tag, reason, ws, jobId }) => {
+    if (tag && jobId) return fail({ error: 'jobId 仅用于单节点取消' });
     const r = await q('POST', `/api/cancel?ws=${encodeURIComponent(ws || '')}`,
-      tag ? { tag, reason: reason || `tag 批量收线 ${tag}` } : { node: node || '', reason: reason || '人工终止' }, 30000);
+      tag ? { tag, reason: reason || `tag 批量收线 ${tag}` } : { node: node || '', jobId, reason: reason || '人工终止' }, 30000);
     return r.error ? fail(r) : ok(r);
   },
 );
