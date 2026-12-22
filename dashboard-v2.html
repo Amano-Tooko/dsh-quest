@@ -117,6 +117,28 @@
   .tr-sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
   .tr-leg { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; font-size:11px; color:var(--dim); }
   #trTip { position:fixed; pointer-events:none; background:rgba(12,19,34,.96); border:1px solid #38bdf8; border-radius:8px; padding:7px 10px; font-size:12px; max-width:320px; z-index:90; display:none; box-shadow:0 10px 28px rgba(0,0,0,.55); }
+
+  #wsmeta, #wsNote { overflow-wrap:anywhere; min-width:0 }
+  #governance { --soft:#a2afc1; overflow-wrap:anywhere }
+  #governance .card { margin-bottom:10px; padding:16px; min-width:0 }
+  #governance h2 { font-size:14px; margin:0; font-weight:600 }
+  #governance .row { gap:10px; margin:0 }
+  #governance .split { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  #governance .item { border-top:1px solid var(--line); padding:11px 0 0; margin-top:11px }
+  #governance .hint { color:var(--soft); font-size:12px; margin-top:6px }
+  #governance .tag,#govBadge:not(:empty) { font-size:12px; padding:2px 8px; background:#253245; border-radius:6px; color:#99c7ff }
+  #governance .amber,#govBadge:not(:empty) { background:#372e20; color:#f2c36b }
+  #governance .green { background:#19362e; color:#78deb2 }
+  #governance summary { cursor:pointer }
+  #governance pre { white-space:pre-wrap; word-break:break-word; color:var(--fg); padding:12px; background:#0e1218; margin:9px 0; border-radius:7px; max-height:340px; overflow:auto }
+  #governance .push { margin-left:auto }
+  #governance input { background:var(--bg); color:var(--fg); border:1px solid #3d495c; border-radius:6px; padding:7px; width:min(240px,100%) }
+  #governance button.approve { background:#215b48; color:#cbffe6; border-color:#327b60 }
+  #govError { color:#ffac8a }
+  #govError:not(:empty) { padding:10px }
+  #govTasks .item { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(100px,.5fr) minmax(0,1fr); gap:12px }
+  @media(max-width:720px){ #governance .split,#govTasks .item {grid-template-columns:1fr} }
+  #governance [hidden] { display:none !important }
 </style>
 </head>
 <body>
@@ -125,7 +147,7 @@
   <span class="pill" id="live">● 实时</span>
   <span class="pill" id="convAuto" title="自动收尾开关（本工作区独立）：线收敛时自动做全局总结并通知主对话。点击=开关" style="cursor:pointer" onclick="doConverge()">收尾 ?</span>
   <span class="mut">工作区</span>
-  <select id="ws" style="max-width:380px" title="切换工作区（控制台按工作区看节点；地址里带 ?ws= 会固定住）"></select>
+  <select id="ws" style="max-width:min(380px,100%)" title="切换工作区（控制台按工作区看节点；地址里带 ?ws= 会固定住）"></select>
   <span class="mut" id="wsmeta"></span>
   <span class="mut" id="wsNote" style="color:var(--warn)"></span>
   <span style="flex:1"></span>
@@ -137,10 +159,41 @@
 </header>
 <nav>
   <button data-t="tasks" class="on">任务线</button>
+  <button data-t="governance">岗位与审批 <span id="govBadge"></span></button>
   <button data-t="logs">日志</button>
   <button data-t="timeline">技术图谱</button>
   <button data-t="files">文件</button>
 </nav>
+
+<section id="governance">
+  <div class="card">
+    <div class="row"><h2>岗位与审批</h2><span id="govService" class="hint"></span>
+      <button class="act push" id="govRefresh">刷新状态</button></div>
+    <div id="govPath" class="hint"></div>
+    <div id="govError" role="alert"></div>
+    <div id="govAuth" class="item" hidden>
+      <form class="row" id="govForm" autocomplete="off">
+        <b>本机审批</b><input type="password" id="govKey" aria-label="工作区审批密钥" placeholder="工作区审批密钥" autocomplete="off" required>
+        <button class="act" type="submit">解锁</button>
+        <span class="hint">仅当前页面有效，切换工作区后锁定</span>
+      </form>
+      <details id="govHelp" class="hint"><summary>如何设置审批密钥</summary>
+        在运行 Quest 的电脑上，由用户在仓库根目录执行下方命令。重新生成会使旧密钥失效。请勿将密钥交给 AI。
+        <pre id="govCmd"></pre>
+      </details>
+      <div id="govOpen" hidden><span class="tag green">已解锁</span> <button class="act" id="govLock">锁定审批</button></div>
+    </div>
+  </div>
+  <div id="govBody" hidden>
+    <div class="card"><div class="row"><h2>Codex 审批中心</h2><span id="govCount" class="tag"></span></div><div id="govGates"></div></div>
+    <div class="split">
+      <div class="card"><div class="row"><h2>Codex 岗位</h2><span id="govMode" class="tag"></span></div><div id="govRoles"></div></div>
+      <div class="card"><div class="row"><h2>DSH 岗位</h2><span class="tag">独立登记</span></div><div id="govDsh"></div></div>
+    </div>
+    <details class="card"><summary><b>岗位人设与权限</b> · 仅在 Codex 治理启用后生效</summary><div id="govRights"></div></details>
+  </div>
+  <div class="card"><h2>任务归属与审核</h2><div class="hint" id="govOwner"></div><div id="govTasks"></div></div>
+</section>
 
 <section id="tasks" class="on">
   <!-- ① 状态：一眼看出"在改代码 / 在跑 / 静默" -->
@@ -352,21 +405,144 @@ let toastT = null;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 2600); }
 
 let curWs = '';
+const governanceUI = (function(){
+  const roles = {main:'主对话',worker:'施工',reviewer:'审核',fixer:'修复',researcher:'调研','main-assistant':'主助理'};
+  const ops = {role:'岗位登记',plan:'写入计划',specify:'回填命令',run:'单发命令',dispatch:'派发节点',probe:'诊断探针',cancel:'取消自己的任务','spawn/codex':'派发工人','codex/review':'独立审核'};
+  const labels = {approve:'批准',reject:'拒绝',revoke:'撤销岗位',disable:'关闭治理'};
+  const opinions = {pass:'通过',changes:'要求修改',uncertain:'待核实'};
+  const tag = (s,cls='') => `<span class="tag ${cls}">${esc(s)}</span>`;
+  const hint = s => `<div class="hint">${esc(s)}</div>`;
+  const button = (act,id='',cls='') => `<button class="act ${cls}" data-action="${act}" data-value="${esc(id)}">${labels[act]}</button>`;
+  let key='', state, workspace='', sequence=0, busy=false, lastRender='';
+  const active = () => $('#governance').classList.contains('on');
+  function reset(){
+    sequence++;
+    key=''; state=null; lastRender='';
+    $('#govKey').value='';
+    $('#govBody').hidden=$('#govAuth').hidden=true;
+    $('#govError').textContent=$('#govGates').textContent=$('#govBadge').textContent='';
+  }
+  function tasks(d){
+    $('#govOwner').textContent='当前计划派发者 · '+(d?.plan?.owner || '未登记')+'　审核意见不会更改机器判定';
+    const rows = (d?.plan?.nodes || []).filter(n=>n.by || n.codexWorker || n.review || n.jobId);
+    $('#govTasks').innerHTML=rows.map(n=>{
+      const w=n.codexWorker,r=n.review;
+      const client = n.by?.startsWith('codex:')?'Codex':n.by?.startsWith('session-')?'DSH':n.by?.startsWith('zcode')?'ZCode':'其他';
+      return `<div class="item"><div><b>${esc(n.id)}</b>${hint(client+' · 派发 '+(n.by||'未署名'))}
+        ${w?hint((roles[w.role]||'工人')+' · '+(w.threadId||'等待线程')+' · '+w.sandbox):''}${hint('jobId · '+(n.jobId||'—'))}</div>
+        <div>机器判定 ${tag(n.verdict||n.status)}${hint(n.status)}</div>
+        <div>${r?`审核 ${tag(opinions[r.opinion]||r.opinion,r.opinion==='pass'?'green':'amber')}${hint(r.reviewer+' · '+new Date(r.at).toLocaleString())}<pre>${esc(r.evidence)}</pre>`:hint('暂无独立审核')}</div></div>`;
+    }).join('')||hint('还没有已派发的任务。');
+  }
+  function gateDetails(g){
+    const b=g.body,c=g.context;
+    const field=(label,value)=>value==null||value===''?'':hint(label+' · '+value);
+    const source=b.command || b.markdown || b.handoff;
+    const warning=g.op==='role' && b.role==='main'
+      ? (c.previousMain?'换届将撤销原主对话和所有未使用的批准。':'首次登记会开启本工作区的 Codex 门禁。')
+      :g.op==='plan'?'批准范围包括计划内的自动调度与重派。':'';
+    return field('原主对话',c.previousMain)+field('原计划派发者',c.previousOwner)+
+      field('工作目录',b.cwd)+field('节点',b.node)+field('沙箱',b.sandbox)+
+      (source?'<pre>'+esc(source)+'</pre>':'')+field('验收条件',b.success)+
+      (warning?hint(warning):'')+
+      '<details class="hint"><summary>完整参数与审批范围</summary><pre>'+
+        esc(JSON.stringify({workspace:state.ws,context:c,request:b},null,2))+'</pre></details>';
+  }
+  function render(s){
+    state=s;
+    const pending=s.gates.filter(g=>g.status==='pending').length;
+    $('#govBadge').textContent=pending?String(pending):'';
+    const signature=JSON.stringify(s);
+    if (lastRender===signature) return;
+    lastRender=signature;
+    const local=['127.0.0.1','localhost'].includes(location.hostname) && location.protocol==='http:';
+    $('#govAuth').hidden=!local;
+    $('#govForm').hidden=s.unlocked || !s.keyConfigured;
+    $('#govHelp').hidden=s.unlocked;
+    $('#govHelp').open=!s.keyConfigured;
+    $('#govOpen').hidden=!s.unlocked;
+    $('#govCmd').textContent="node bin/dsh-quest-mcp.mjs codex-owner dashboard-key '"+s.ws.replaceAll("'","''")+"'";
+    $('#govBody').hidden=false;
+    $('#govCount').textContent=`${pending} 待处理 · ${s.gates.length-pending} 已批准待重试`;
+    $('#govGates').innerHTML=(!local?hint('请通过本机 127.0.0.1 控制台审批。'):!s.unlocked&&s.gates.length?hint('解锁后可查看完整参数并处理申请。'):'')+
+      (s.gates.map(g=>{
+        const role=g.body?.role||g.role;
+        const title=(g.op==='role'&&g.context?.previousMain&&role==='main'?'主对话换届':ops[g.op]||g.op)+(role?' · '+(roles[role]||role):'');
+        return `<div class="item"><div class="row"><b>${esc(title)}</b>${g.status==='pending'?tag('待审批','amber'):tag('已批准，等待原参数重试','green')}
+          <span class="hint">${esc(new Date(g.expires).toLocaleString())} 到期</span></div>
+          ${hint('申请线程 · '+g.actor)}${hint('申请编号 · '+g.id)}
+          ${g.context?.replacesForeignPlan?tag('将覆盖其他来源的计划','amber'):''}
+          ${s.unlocked?`${gateDetails(g)}
+          ${g.status==='pending'?`<div class="row">${button('approve',g.id,'approve')}${button('reject',g.id,'danger')}</div>`:''}`:''}</div>`;
+      }).join('')||hint('暂无申请。请在目标 Codex 对话中用 quest_codex_role 申请岗位，首次批准主对话后启用治理。'));
+    $('#govMode').textContent=s.enabled?'已启用':'兼容模式';
+    $('#govMode').className='tag '+(s.enabled?'green':'');
+    const row=(name,id,manage)=>`<div class="item"><div class="row"><b>${esc(name)}</b>${manage&&id&&s.unlocked?button('revoke',id,'push danger'):''}</div>${hint(id||'未登记')}</div>`;
+    $('#govRoles').innerHTML=row('主对话',s.main,true)+Object.entries(s.roles).map(([id,r])=>row(roles[r]||r,id,true)).join('')+
+      (s.enabled&&s.unlocked?`<div class="item">${button('disable','','danger')}${hint('清空本工作区 Codex 岗位和有效审批，恢复兼容模式。')}</div>`:'');
+    $('#govDsh').innerHTML=row('主对话',s.dsh.main)+Object.entries(s.dsh.roles).map(([r,v])=>row(r,v.holder||v)).join('')+hint('此处仅展示，DSH 的登记与收尾方式保持不变。');
+    $('#govRights').innerHTML=hint('已登记岗位均可查询工作区状态、节点、日志和文件。计划、回填、单发、探针及写入型工人需要审批。')+
+      Object.entries(s.personas).map(([r,p])=>`<div class="item"><b>${esc(roles[r])}</b> · ${esc(r)}${hint(p)}${s.rights[r].map(op=>tag(ops[op]||op)).join(' ')||tag('只读')}</div>`).join('');
+  }
+  async function update(action,id){
+    if(busy)return;
+    const ws=$('#ws').selectedOptions[0]?.dataset.path||'';
+    if(workspace!==ws){reset();workspace=ws}
+    const ticket=++sequence;
+    $('#govPath').textContent=ws || '当前工作区缺少绝对路径，请切换工作区或刷新列表。';
+    if(action){busy=true;$('#ws').disabled=true;$('#govRefresh').disabled=true;}
+    try{
+      const info=await api('/api/ping');
+      if(ticket!==sequence)return;
+      const cap=info.capabilities||{};
+      $('#govService').textContent=`Quest ${info.questVersion||'未知'} · 回执${cap.codexReceipts?'开启':'关闭'} · 工人${!cap.codexWorkers?'关闭':cap.codexWorkerWrite?'可申请写入':'只读'}`;
+      if(!cap.codexDashboard){reset();$('#govError').textContent='当前服务未接入岗位与审批，请升级并重启 Quest 服务。';return}
+      if(!ws)return;
+      const result=await api('/api/dashboard/codex?ws='+encodeURIComponent(ws),{method:'POST',
+        headers:{'content-type':'application/json',...(key?{'x-quest-dashboard-key':key}:{})},
+        body:JSON.stringify({action,id,revision:state?.revision})});
+      if(ticket!==sequence)return;
+      $('#govError').textContent='';
+      render(result);
+      if(action)toast(labels[action]+'已完成');
+    }catch(e){
+      if(ticket!==sequence)return;
+      reset();
+      $('#govError').textContent=e.message.includes('invalid-dashboard-key')?'审批密钥无效或已更换，请刷新后重新解锁。':'读取或操作失败，请刷新核对状态。'+e.message;
+    }finally{if(action){busy=false;$('#ws').disabled=false;$('#govRefresh').disabled=false;}}
+  }
+  $('#govForm').onsubmit=e=>{e.preventDefault();key=$('#govKey').value.trim();$('#govKey').value='';update()};
+  $('#govLock').onclick=()=>{reset();update()};
+  $('#govRefresh').onclick=()=>refreshAll();
+  $('#govBody').onclick=e=>{
+    const b=e.target.closest('button[data-action]');
+    if(!b||busy||!state?.unlocked)return;
+    const {action,value}=b.dataset;
+    const g=state.gates.find(g=>g.id===value);
+    const target=g?`${ops[g.op]} · ${g.actor}\n${value}`:value;
+    if(confirm(`${labels[action]}？\n${workspace}\n${target}\n${action==='disable'?'全部 Codex 岗位和有效审批将被清空。':action==='approve'?'请核实上方申请参数和线程身份。':''}`))update(action,value);
+  };
+  setInterval(()=>{if(active()&&!document.hidden&&!busy)update()},12000);
+  return {update,tasks,reset};
+})();
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.remove('on'));
   document.querySelectorAll('section').forEach((x) => x.classList.remove('on'));
   b.classList.add('on'); $('#' + b.dataset.t).classList.add('on');
+  if (b.dataset.t === 'governance') governanceUI.update();
   if (b.dataset.t === 'gate') loadGate();
   if (b.dataset.t === 'logs') fillLogNodes();
   if (b.dataset.t === 'timeline') loadTechRadar(false);
 });
 
 async function loadWs() {
-  const d = await api('/api/workspaces');
+  const d = await api('/api/workspaces?codex=1');
   const sel = $('#ws'); sel.innerHTML = '';
   for (const w of d.workspaces) {
     const o = document.createElement('option');
     o.value = w.wsKey;
+    o.dataset.path = w.workspace || '';
+    if(w.registrationOnly) o.dataset.pending = '1';
     // 这个是**工作区切换器**（和 DSH 一致）：显示工作区路径，而不是 plan 标题——
     // 2026-09-14 用户反馈：以前标签是 plan 标题，看着像"计划选择器"，认不出这是切工作区。
     // plan 标题放进悬停提示；节点数/在跑/残留都标出来。
@@ -401,7 +577,9 @@ async function loadWs() {
       note = `地址里没带 ?ws=，这是按"最近有活动"替你挑的（${sel.value}）——左上角下拉可换；已写进地址，刷新/收藏都会保持`;
     }
   }
+  if (curWs !== sel.value) governanceUI.reset();
   curWs = sel.value;
+  governanceUI.update();
   // 把这次的工作区写回地址：控制台不跟着 DSH 对话走（它只知道地址/记忆），写回地址后就不用每次猜
   if (wsSource !== 'url' && curWs) {
     try {
@@ -414,6 +592,7 @@ async function loadWs() {
   try { localStorage.setItem('questWs', curWs); } catch {}   // 记住这次用的，下次没带 ?ws= 就回到它
   sel.onchange = () => {
     curWs = sel.value; pickedPlan = '';
+    governanceUI.reset(); governanceUI.tasks(null); governanceUI.update();
     try { localStorage.setItem('questWs', curWs); } catch {}
     try { const u = new URL(location.href); u.searchParams.set('ws', curWs); history.replaceState(null, '', u.toString()); } catch {}
     if ($('#wsNote')) $('#wsNote').textContent = '';
@@ -465,9 +644,13 @@ async function loadTasks() {
     const t2 = $('#trkState'); if (t2) { t2.textContent = '没有选中工作区'; t2.className = 'pill bad'; }
     return;
   }
-  const d = await api('/api/status?ws=' + encodeURIComponent(curWs));
+  const selected = curWs;
+  const peek = $('#ws').selectedOptions[0]?.dataset.pending ? '&peek=1' : '';
+  const d = await api('/api/status?ws=' + encodeURIComponent(selected) + peek);
+  if (curWs !== selected) return;
+  governanceUI.tasks(d);
   $('#ver').textContent = d.questVersion || '';
-  $('#wsmeta').textContent = d.plan?.workspace || '';
+  $('#wsmeta').textContent = $('#ws').selectedOptions[0]?.dataset.path || d.plan?.workspace || '';
   // 自动收尾状态灯（2026-09-18）：和"实时"并排、一眼可见；点击即开关（与按钮同路）。
   const cv = $('#convAuto');
   if (cv) {

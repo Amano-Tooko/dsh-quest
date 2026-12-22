@@ -34,6 +34,10 @@ node tools/install-codex.mjs
 - 默认用 `pull` 查询结果。需要回到原线程时，可按下文开启回执。DSH 会话路由独立。
 - 卸载本地插件可用 `codex plugin remove quest@dsh-quest-local` 和 `codex plugin marketplace remove dsh-quest-local`。仅在不再需要 MCP 时运行 `codex mcp remove quest`。
 
+### 可选的 Codex 岗位治理
+
+默认关闭。首次批准 main 后按工作区启用，DSH 登记独立。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
+
 ### 原线程回执（可选）
 
 先调用 `quest_capabilities`。需要 `threadBound: true` 和 `codexWake: "opt-in-best-effort"`。这表示请求携带线程 UUID 且 Quest 支持投递，无法据此判断 Codex 端在线。MCP 按每次请求的 `_meta.threadId` 寻址，只有环境变量或手写署名时拒绝主动投递。共享本机 Quest 令牌的程序仍在同一信任范围内。
@@ -64,7 +68,7 @@ Quest 启动独立的 `codex exec` 线程，交接内容通过标准输入传递
 
 需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。允许写入需要服务端 `codexWorker.allowWrite: true` 和本次 `sandbox: "workspace-write"`，默认只读。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
 
-省略 target 仍按 DSH 路径派发。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。运行 `node tests/codex-worker.mjs` 可离线验证。
+Codex 客户端省略 target 或指定 dsh 都会拒绝派发，避免简报误投 DSH 主对话。其他客户端省略 target 仍走 DSH。若出现 cli-not-found，请检查服务账户的 PATH，或在 codexWorker.command 中指定可执行文件的绝对路径。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。运行 `node tests/codex-worker.mjs` 可离线验证。
 
 ## 安装
 
@@ -131,6 +135,7 @@ npx dsh-quest-service install
 | `quest_run` | 单发后台任务（命令+判据+超时+回执） |
 | `quest_plan` / `quest_dispatch` | 多节点计划（依赖链/条件分支/意图节点）与派发 |
 | `quest_capabilities` | 查询桥和服务能力、客户端署名与回执方式 |
+| `quest_codex_role` / `quest_codex_review` | 查询和申请 Codex 岗位、提交独立审核意见 |
 | `quest_receipts` | 查询当前 Codex 线程的回执和投递状态 |
 | `quest_wait` | 按工作区和节点 ID 取判定，不消费未读回执 |
 | `quest_status` / `quest_log` | 全景状态 / 节点日志尾（不轮询） |

@@ -14,9 +14,15 @@ description: 用户提到 Quest、需要跨会话继续长任务、批量训练�
 
 `quest_register_main`、`quest_tell`、`quest_flip` 与定向通知面向 DSH。仅登记外部任务时用 `quest_track` 并传 source=codex，收尾时用原 taskId 更新。
 
+## Codex 岗位和审批
+
+若 capabilities.codexGovernance 和 threadBound 均为 true，先用 quest_codex_role({ws}) 确认当前线程的 role、persona、actions 和 enabled。仅在用户明确指定岗位后传 requestRole 申请。登记与换届交给用户本机批准，用户可在 V2 控制台「岗位与审批」或本机 CLI 处理。禁止自行生成、索取或使用审批密钥、操作审批按钮、执行审批命令或编辑授权文件。不要用 quest_register_main 或 quest_register_role 登记 Codex。
+
+enabled 为 true 时按返回的人设和权限工作。无岗位先停，禁止借用其他线程、终端、HTTP 或 DSH 绕过限制。此时不使用 quest_track、跨端派单、通知和 autoFix。主对话负责计划、回填与派发，施工和修复仅可申请单发，审核员只读检查他人终态任务，用 quest_codex_review 提交 ws、node、jobId、opinion 和 evidence。调研与助理只读。遇 codex-approval-pending 报告 gateId 和待批内容，等用户批准后原参数重试。不要自行批准或换键重派。
+
 ## Codex 工人
 
-仅当用户明确要求委派给 Codex 工人且 quest_capabilities 的 spawnTargets 包含 codex 时，调用 quest_spawn，显式传 target="codex"、ws、唯一 requestId、title 和 handoff。省略 target 会派给 DSH。缺少支持时不要改派 DSH。默认只读，仅在用户授权并且 codexWorkerWrite 为 true 时选 sandbox="workspace-write"。交接只包含必要信息。需要回到原对话时按下节选 receipt。
+仅当用户明确要求委派给 Codex 工人且 quest_capabilities 的 spawnTargets 包含 codex 时，调用 quest_spawn，显式传 target="codex"、ws、唯一 requestId、title 和 handoff。旧版桥省略 target 会派给 DSH。缺少支持、启动失败或返回 cli-not-found 时报告阻塞，禁止改派 DSH 或借用 quest_notify 转送。支持岗位时可用 role 指定 worker、fixer、reviewer、researcher、main-assistant。仅前两者可申请写入。默认只读，仅在用户授权并且 codexWorkerWrite 为 true 时选 sandbox="workspace-write"。交接只包含必要信息。需要回到原对话时按下节选 receipt。
 
 记录 nodeId 和 jobId，用 quest_wait 查看 codexWorker.threadId 与简报，quest_log 查看报告。工人独立运行一次，不能用 quest_tell 追问。ok 仅证明工人交回报告，仍需核实内容和产物。结果未知时先检查原工人线程，禁止自动新派。
 

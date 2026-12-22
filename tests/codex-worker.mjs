@@ -16,6 +16,7 @@ const fixture = `
   assert.ok(!args.join(' ').includes('PRIVATE'));
   const prompt = require('node:fs').readFileSync(0, 'utf8');
   assert.ok(prompt.includes('PRIVATE'));
+  if (prompt.includes('ROLE_TEST')) assert.ok(prompt.includes('只读核对'));
   const emit = o => console.log(JSON.stringify(o));
   emit({type:'thread.started',thread_id:'${worker}'});
   if (prompt.includes('HANG')) setTimeout(() => {}, 30000);
@@ -40,7 +41,14 @@ async function call(name, args, error = false, threadId = parent) {
 try {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(ROOT, 'mcp-server.mjs')],
     env: { QUEST_HOME: sb.home, QUEST_TOKEN: sb.token, QUEST_URL: 'http://127.0.0.1:' + port } }));
-  assert.ok((await call('quest_capabilities', {})).spawnTargets.includes('codex'));
+  const caps = await call('quest_capabilities', {});
+  assert.deepEqual(caps.spawnTargets, ['codex']);
+  assert.equal(caps.spawnTarget, 'codex');
+  for (const target of [undefined, 'dsh']) {
+    const denied = await call('quest_spawn', { ws, title:'review', handoff:'do not send', target }, true);
+    assert.equal(denied.error, 'codex-cross-spawn-blocked');
+  }
+  assert.deepEqual(ledgerOf(sb.home, ws), []);
   const req = { target: 'codex', ws, title: 'Verify', handoff: 'PRIVATE & echo test', requestId: randomUUID(), receipt: 'queue' };
   await call('quest_spawn', { ...req, requestId: undefined }, true);
   await call('quest_spawn', req, true, null);
@@ -63,8 +71,13 @@ try {
     if (mode === 'HANG') await call('quest_cancel', { ws, node: r.nodeId, jobId: r.jobId, reason: 'test' });
     assert.equal((await wait(r)).status, mode === 'HANG' ? 'cancelled' : 'failed');
   }
+  const review = { ...req, role: 'reviewer', handoff: 'PRIVATE ROLE_TEST', requestId: randomUUID() };
+  await call('quest_spawn', { ...review, sandbox: 'workspace-write', requestId: randomUUID() }, true);
+  const report = await wait(await call('quest_spawn', review));
+  assert.equal(report.status, 'completed');
+  assert.equal(report.codexWorker.role, 'reviewer');
   const history = ledgerOf(sb.home, ws);
-  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 4);
+  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 5);
   assert.doesNotMatch(JSON.stringify(history), /PRIVATE|spawn.created|notify.escalate/);
   console.log('PASS independent worker, parent routing, report, read-only, retry, error, cancellation');
 } finally {

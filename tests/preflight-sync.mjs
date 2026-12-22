@@ -3,6 +3,7 @@
 // 真实事故（2026-09-12）：DSH 侧派发 Linux 解释器命令却没声明 WSL 车道，quest_run 回了
 // "✅ 已后台派发"，但那批实验从没跑起来——预检是在 HTTP 响应之后异步跑的。
 import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 import path from 'node:path';
 import { startSandbox, suite, ledgerOf } from './lib.mjs';
 
@@ -30,7 +31,7 @@ try {
   // 2026-09-18 加 5s 超时：本机 D:\python\python.exe 高负载下会 0xc0000142 挂死（无超时会拖死整个套件）
   const py = process.env.QUEST_TEST_PYTHON || (() => {
     for (const c of ['python', 'python3', 'py', 'py -3']) {
-      try { require('node:child_process').execSync(`${c} -c "pass"`, { stdio: 'ignore', timeout: 5000 }); return c; } catch {}
+      try { execSync(`${c} -c "pass"`, { stdio: 'ignore', timeout: 5000 }); return c; } catch {}
     }
     return null;
   })();

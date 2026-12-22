@@ -132,14 +132,20 @@ try {
   s.check('⑨ 成功回执送达署名派发者', rc.length >= 1 && rc.every((p) => p.sid === 'session-aaaa0000-0000-4000-8000-00000000aa02'),
     `dispatch.ok=${disp?.ok} 条数=${rc.length} 目标=${[...new Set(rc.map((p) => p.sid))].join(',')}`);
 
-  // ── 幕六：QQ 点名权限语义（2026-09-20 二次修订：任一会话可发 + 工作区冷却）──
-  // 沙箱 kind=off → 走到出口检查即算"过了权限关"（错误是'通知出口为 off'）。
-  const rj1 = (await sb.api('POST', `/api/notify?ws=${encodeURIComponent(WS)}`, { message: '任一会话想点名' })).json;
-  s.check('⑩ 无身份（旧插件）放行到出口检查', rj1.ok === false && /通知出口/.test(rj1.error || ''), String(rj1.error || '').slice(0, 60));
-  const rj2 = (await sb.api('POST', `/api/notify?ws=${encodeURIComponent(WS)}`, { message: '非主对话会话点名', sessionId: 'session-imposter-0000000000000000000000' })).json;
-  s.check('⑪ 子对话被拒且引导回主对话', rj2.ok === false && /你是子对话/.test(rj2.error || '') && /主对话/.test(rj2.error || ''), String(rj2.error || '').slice(0, 70));
-  const rj3 = (await sb.api('POST', `/api/notify?ws=${encodeURIComponent(WS)}`, { message: '紧接着第二条', sessionId: 'session-aaaa0000-0000-4000-8000-00000000aa01' })).json;
-  s.check('⑫ 工作区冷却挡连发', rj3.ok === false && /冷却中/.test(rj3.error || ''), String(rj3.error || '').slice(0, 70));
+  // 未署名和非主对话都转交已登记主对话，不应突破权限或消耗主对话的点名额度。
+  const mainId = 'session-aaaa0000-0000-4000-8000-00000000aa01';
+  const notify = async (message, sessionId) =>
+    (await sb.api('POST', '/api/notify?ws=' + encodeURIComponent(WS), { message, sessionId })).json;
+  for (const [label, caller] of [['⑩ 未署名', undefined], ['⑪ 非主对话', 'session-imposter-0000000000000000000000']]) {
+    const before = prompts.length;
+    const result = await notify(label, caller);
+    const routed = prompts.slice(before).filter(p => p.text.includes(label));
+    s.check(label + '只转交主对话', result.ok && routed.length === 1 && routed[0].sid === mainId);
+  }
+  const first = await notify('主对话首次点名', mainId);
+  s.check('主对话可到达沙箱出口', !first.ok && /通知出口/.test(first.error));
+  const second = await notify('紧接着第二条', mainId);
+  s.check('⑫ 工作区冷却挡连发', !second.ok && /冷却中/.test(second.error));
 
   // ── 幕七：无署名 quick 成功 → 兜底回执给主对话（2026-09-20 补洞：失败有兜底、成功静默的不对称）──
   // 布景：登记主对话 session-aaaa0000-0000-4000-8000-00000000aa01（幕三已设）；用 /api/run（= quest_run 路径，写 quick.dispatched）

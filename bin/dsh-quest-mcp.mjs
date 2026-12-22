@@ -18,6 +18,7 @@ if (argv.includes('--help') || argv.includes('-h')) {
 
 用法:
   dsh-quest-mcp                启动 MCP stdio server（Claude Code / Codex / Cursor / DSH 等客户端配这个）
+  dsh-quest-mcp codex-owner    本机审批 Codex 岗位与操作
   dsh-quest-mcp install        生态安装向导（浏览器 GUI）
   dsh-quest-mcp --help, -h     显示本帮助
   dsh-quest-mcp --version, -v  显示版本
@@ -34,7 +35,10 @@ if (argv.includes('--version') || argv.includes('-v') || argv.includes('-V')) {
   process.exit(0);
 }
 // install 子命令（2026-11-07）：生态安装向导（GUI）——起本地服务+开浏览器
-if (process.argv[2] === 'install') {
+if (argv[0] === 'codex-owner') {
+  process.argv.splice(2, 1);
+  await import('./quest-codex-owner.mjs');
+} else if (process.argv[2] === 'install') {
   await import(pathToFileURL(join(root, 'install', 'server.mjs')).href);
 } else {
   await import(pathToFileURL(join(root, 'mcp-server.mjs')).href);

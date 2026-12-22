@@ -9,6 +9,7 @@
 
 import { createCodexReceipts, validRoute, threadIdPattern } from './lib/codex-receipts.mjs';
 import { runCodexWorker } from './lib/codex-worker.mjs';
+import { governance, sealPlan, deny } from './lib/codex-governance.mjs';
 import { dispatchOnce } from './lib/dispatch-receipt.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -237,6 +238,8 @@ function buildState(wsKey) {
             !(e.nodes?.length === 1 && e.nodes[0]?.startsWith('quick-') && !e.planId))) {
           state.planRoute = receiptRoute(e);
           state.planId = e.planId;
+          state.planSeal = e.planSeal;
+          state.governedWs = e.governedWs;
         }
         // quest 自己的记账事件（line.quiet/line.concluded）不算"工作区活动"——否则静默通知
         // 一推、活动时钟立刻被自己刷新，状态又变回"不静默"（实测踩到过）。
@@ -260,6 +263,7 @@ function buildState(wsKey) {
       // 2026-09-14 实测：两条旧版短 id cancel.fallback 让真实在跑 1 个虚报成 active=3。
       // 例外：**plan.md 里声明过的节点**天然"已知"——冻结/等待派发的节点（node.frozen/node.ready…）
       // 没有派发记录，靠这些事件更新状态，不能当幽灵丢掉。
+      if (e.t === 'node.specified') state.planSeal = e.planSeal;
       const CREATES_NODE = e.t === 'node.dispatched' || e.t === 'quick.dispatched' || declaredIds.has(e.node);
       const n = state.nodes[e.node] ?? (CREATES_NODE ? (state.nodes[e.node] = { status: 'pending', events: [] }) : null);
       if (!n) { if (e.at) state.lastLineEventAt = e.at; continue; }   // 认不出所属节点的历史事件：只当活动，不建节点
@@ -268,8 +272,8 @@ function buildState(wsKey) {
         if (e.dispatchedBy) n.by = String(e.dispatchedBy);
         else if (e.explicit) delete n.by;
       }
-      if (e.t === 'node.dispatched' && e.codexWorker) n.codexWorker = { title: e.title, sandbox: e.sandbox };
       if (e.t === 'codex.started' && n.codexWorker) n.codexWorker.threadId = e.workerThreadId;
+      if (e.t === 'codex.reviewed' && e.jobId === n.jobId) n.review = { reviewer: e.reviewer, at: e.at, opinion: e.opinion, evidence: e.evidence };
       n.events.push(e.t);
       n.lastEventAt = e.at;
       // 终态时间只认**第一次**（原始跑完的时刻）。重判会补一条 node.completed，若让它覆盖终点时间，
@@ -278,7 +282,8 @@ function buildState(wsKey) {
       if (e.t === 'node.rejudged') n.rejudgedAt = e.at;
       if (e.t === 'node.dispatched' || (e.t === 'node.preflight-failed' && n.status !== 'running')) {
         for (const field of ['exitCode', 'runSeconds', 'judgeDetail', 'verdict', 'via', 'detail', 'summary',
-          'endedAt', 'completedAt', 'rejudgedAt', 'metrics', 'file', 'watchKilled', 'watchWarns', 'softPass']) delete n[field];
+          'review', 'codexWorker', 'endedAt', 'completedAt', 'rejudgedAt', 'metrics', 'file', 'watchKilled', 'watchWarns', 'softPass']) delete n[field];
+        if (e.codexWorker) n.codexWorker = { title: e.title, sandbox: e.sandbox, role: e.role || 'worker' };
         Object.assign(n, { status: 'running', jobId: e.jobId, pid: e.pid, logTs: e.logTs, startedAt: e.at,
           interrupted: false, fixing: false, requestId: e.requestId });
       }
@@ -336,7 +341,7 @@ function nodeSnapshot(wsKey, id) {
     return declared ? { id, status: declared.draft ? 'draft' : 'pending' } : null;
   }
   const { status, by, startedAt, jobId, fixing, requestId, endedAt } = n;
-  const result = { id, status, by, startedAt, endedAt, jobId, fixing, requestId, codexWorker: n.codexWorker, delivery: receipts.delivery(wsKey, jobId) };
+  const result = { id, status, by, startedAt, endedAt, jobId, fixing, requestId, review: n.review, codexWorker: n.codexWorker, delivery: receipts.delivery(wsKey, jobId) };
   if (terminalStates.has(status) || status === 'frozen') {
     Object.assign(result, { verdict: n.verdict, via: n.via, exitCode: n.exitCode,
       runSeconds: n.runSeconds, detail: String(n.detail || n.judgeDetail || '').slice(0, 500),
@@ -365,6 +370,7 @@ function waitForNode(wsKey, id, seconds, res) {
   });
 }
 
+const codexPolicy = governance(HOMEOverride);
 const codexWorkers = CFG.workersEnabled !== false && CFG.codexWorker?.enabled !== false;
 const receipts = createCodexReceipts({ append: appendEvent, config: CFG.codexReceipts, log });
 function receiptRoute(x) {
@@ -3210,6 +3216,7 @@ function sweepQuietDirs() {
 
 async function orchestrate(wsKey) {
   const state = buildState(wsKey);
+  if (state.planSeal && state.planSeal !== sealPlan(state.plan) && codexPolicy.enabled(state.governedWs)) return;
   if (!state.plan) return;
   const plan = parsePlan(state.plan);
   if (!plan.nodes.length) return;
@@ -3645,7 +3652,7 @@ const server = http.createServer(async (req, res) => {
     // v2 控制台（并列试验页，/dashboard 不动）：写操作按钮 + 事件驱动实时 + 日志/loss 曲线
     if (req.method === 'GET' && (u.pathname === '/dashboard-v2' || u.pathname === '/dashboard-v2/')) {
       const html2 = fs.readFileSync(path.join(import.meta.dirname, 'dashboard-v2.html'));
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
       res.end(html2);
       return;
     }
@@ -3689,12 +3696,60 @@ const server = http.createServer(async (req, res) => {
     if (req.headers['x-quest-token'] !== QUEST_TOKEN) return json(401, { error: 'unauthorized' });
     const ws = u.searchParams.get('ws') || lastActiveWs || '';
     const wsKey = wsKeyOf(ws);
+    let actor = req.headers['x-quest-codex-thread'];
+    // Older bridges can sign a request but cannot attest the requesting thread.
+    if (!actor && req.method === 'POST' && ['/api/plan','/api/specify','/api/run','/api/dispatch','/api/spawn/codex'].includes(u.pathname)) {
+      const legacy = await readBody(req);
+      if (/^codex:/i.test(legacy.dispatchedBy || legacy.by || '')) actor = 'unbound';
+    }
+    let access = null;
+    if (u.pathname === '/api/dashboard/codex' && req.method === 'POST') {
+      if (actor !== undefined) deny('dashboard-only');
+      const body = await readBody(req);
+      const target = normalizeWs(u.searchParams.get('ws'));
+      const key = req.headers['x-quest-dashboard-key'];
+      if (body.action || key) {
+        const host = req.headers.host;
+        if (!/^(127\.0\.0\.1|localhost):\d+$/.test(host) || req.headers.origin !== 'http://' + host ||
+            (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) deny('local-dashboard-required');
+        if (!key) deny('dashboard-key-required');
+      }
+      if (body.action) codexPolicy.owner(target, body.action, body.id, { key, revision: body.revision });
+      const dsh = loadConvergeState()[wsKey] || {};
+      return json(200, { ...codexPolicy.dashboard(target, key),
+        dsh: { main: dsh.mainSessionId || null, roles: dsh.roles || {} } });
+    }
+    if (u.pathname === '/api/codex/role' && req.method === 'POST') {
+      const { requestRole } = await readBody(req);
+      return json(200, codexPolicy.profile(normalizeWs(u.searchParams.get('ws')), actor, requestRole));
+    }
+    if (actor && !['/api/ping', '/api/codex-receipts'].includes(u.pathname)) {
+      const body = req.method === 'POST' ? await readBody(req) : {};
+      access = codexPolicy.check({
+        ws: normalizeWs(u.searchParams.get('ws')), actor, op: u.pathname.slice(5), body,
+        state: () => buildState(wsKey), parsePlan,
+        filePath: u.pathname === '/api/files' ? u.searchParams.get('path') : undefined,
+      });
+      if (access && u.pathname === '/api/spawn/codex' && body.sandbox === 'workspace-write' &&
+          (CFG.codexWorker?.allowWrite !== true || !['worker','fixer'].includes(body.role ?? 'worker'))) {
+        deny('codex-worker-write-disabled');
+      }
+      if (access && u.pathname === '/api/probe') access.consume();
+    }
+    if (req.method === 'POST' && u.pathname === '/api/codex/review') {
+      if (access?.role !== 'reviewer') deny('reviewer-required');
+      const { node, jobId, opinion, evidence } = await readBody(req);
+      if (!['pass','changes','uncertain'].includes(opinion) || typeof evidence !== 'string' ||
+          !evidence.trim() || evidence.length > 3000) deny('invalid-review');
+      appendEvent(wsKey, { t: 'codex.reviewed', node, jobId, opinion, evidence, reviewer: actor });
+      return json(200, { ok: true, node, jobId, opinion, advisory: true });
+    }
 
     // 2026-11-30：MCP 桥的探活专用——只证明"进程活着、事件循环能应答、令牌对"，不做任何账本计算。
     // 此前桥拿 /api/status 当探活（限 1.5 秒），而大工作区的 status 要算几秒，于是每次工具调用
     // 都被自己的探活挡住，报"服务正忙"（DSH 那边的指令投不出去）。
     if (req.method === 'GET' && u.pathname === '/api/ping') {
-      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
+      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
     }
     // 2026-12-02 诊断端点：某工作区的会话索引（只读会话目录）长什么样——排查"上报没送到 / 翻页没归档到"时先看这里
     if (req.method === 'GET' && u.pathname === '/api/session-index') {
@@ -3713,6 +3768,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && u.pathname === '/api/codex-receipts') {
       const threadId = u.searchParams.get('threadId');
       const receiptId = u.searchParams.get('receiptId');
+      if (actor && actor !== threadId) deny('codex-identity-mismatch');
       if (!threadIdPattern.test(threadId)) return json(400, { error: 'invalid-thread' });
       const items = receipts.list(threadId, receiptId, u.searchParams.has('ws') ? wsKey : undefined);
       const paths = new Map();
@@ -3887,6 +3943,7 @@ const server = http.createServer(async (req, res) => {
       }
       const parsed = parsePlan(body.markdown || '');
       if (parsed.errors.length) return json(400, { ok: false, errors: parsed.errors });
+      const approval = access?.consume();
       // 写入时预检（2026-09-22 用户内测提议）：command 里的 .py 脚本存在性 + py_compile，
       // **只警告不拦**——当天实测"plan 三个脚本都不存在，建好了却派不了"，写入时提醒比派发时
       // 才发现省一整轮。并行跑、总预算 ~20s（复用派发预检 preflight()，含车道判断）。
@@ -3933,6 +3990,7 @@ const server = http.createServer(async (req, res) => {
           });
         }
       }
+      access?.verify();
       const archived = archivePlanIfNeeded(wsKey);   // 覆盖前先存档旧 plan（历史计划要能回看）
       // 2026-10-09 修（巡检全灭事故根因）：plan 头缺 workspace: 字段 ⇒ questWorkspacesList 不认
       // 这个工作区 ⇒ 自动收单/超期催单/dsh 视野全灭（spawn 僵尸 80 分钟无人收就是它）。
@@ -3951,7 +4009,7 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(planFile, mdOut, 'utf8');
       if (archived) appendEvent(wsKey, { t: 'plan.archived', file: path.basename(archived) });
       const planId = crypto.randomUUID();
-      appendEvent(wsKey, { planId, ...receiptRoute(body), t: fs.existsSync(path.join(dir, 'ledger.jsonl')) ? 'plan.reloaded' : 'plan.created', nodes: parsed.nodes.map((n) => n.id), ...(body.force === true ? { forced: true } : {}) });
+      appendEvent(wsKey, { planId, ...(approval ? { approval, governedWs: ws, planSeal: sealPlan(mdOut) } : {}), ...receiptRoute(body), t: fs.existsSync(path.join(dir, 'ledger.jsonl')) ? 'plan.reloaded' : 'plan.created', nodes: parsed.nodes.map((n) => n.id), ...(body.force === true ? { forced: true } : {}) });
       return json(200, { ok: true, planId, owner: body.dispatchedBy, codexReceipt: body.codexReceipt, nodes: parsed.nodes.map((n) => n.id), workspace: ws, ...(warnings.length ? { warnings } : {}), ...(archived ? { archived: path.basename(archived) } : {}) });
     }
     // P4：进程树查询
@@ -4013,7 +4071,7 @@ const server = http.createServer(async (req, res) => {
             error: `连败熔断：同前缀节点最近 ${CFG.judge?.startupStrikeMin ?? 30} 分钟已连续 ${strike.n} 次 startup/preflight 失败（最近一次：${strike.why || 'startup-failed'}）。继续盲试只会产出同样的秒败回执——请先用 quest_probe 复现命令排查写法（车道 shell 与路径匹配、路径含中文会被预检截断、-c 内联不可静态审查），确认能跑通再派。阈值可调：quest-config.json 的 judge.startupStrike / startupStrikeMin。`,
           });
         }
-        const cls = runGateCfg.enabled === false ? { level: 'ok' } : classifyRunCommand(node.command, node.cwd);
+        const cls = access || runGateCfg.enabled === false ? { level: 'ok' } : classifyRunCommand(node.command, node.cwd);
         if (cls.level !== 'ok') {
           const night = tryNightSelfApprove(wsKey2, node, b);
           if (night?.approved) {
@@ -4029,8 +4087,8 @@ const server = http.createServer(async (req, res) => {
         }
         const rW = await launchQuickRun(wsKey2, node, b);
         if (rW && rW.ok === false) return reply(200, { ok: false, error: rW.error });
-        return reply(200, { ok: true, nodeId: node.id, jobId: rW.jobId, gate: 'whitelist' });
-      });
+        return reply(200, { ok: true, nodeId: node.id, jobId: rW.jobId, gate: access ? 'codex-owner' : 'whitelist' });
+      }, access?.consume);
       return json(receipt.code, receipt.body);
     }
     // v0.3 门禁裁决：/q确认 /q拒绝 的后端
@@ -4100,6 +4158,17 @@ const server = http.createServer(async (req, res) => {
         }
       } catch {}
       list.sort((a, b) => b.running - a.running || Number(a.junk) - Number(b.junk) || b.nodes - a.nodes || a.wsKey.localeCompare(b.wsKey));
+      // First registration can precede plan.md. Keep other clients' lists unchanged.
+      if (u.searchParams.get('codex') === '1') {
+        try {
+          for (const workspace of codexPolicy.workspaces()) {
+            const key = wsKeyOf(workspace);
+            const existing = list.find(w => process.platform === 'win32' ? w.wsKey.toLowerCase() === key.toLowerCase() : w.wsKey === key);
+            if (existing) existing.workspace ||= workspace;
+            else list.push({ wsKey: key, workspace, nodes: 0, running: 0, registrationOnly: true });
+          }
+        } catch (err) { log('Codex dashboard: ' + err.message); }
+      }
       return json(200, { workspaces: list });
     }
     // ── quest_spawn：派一个真子对话（2026-09-22 L3）─────────────────────────
@@ -4235,7 +4304,7 @@ const server = http.createServer(async (req, res) => {
       const dir = dirOf(wsKey);
       const receipt = await dispatchOnce(dir, u.pathname, body, reply => runCodexWorker({
         ws, wsKey, dir, body, config: CFG.codexWorker || {}, append: appendEvent, activeJobs, kill: killJobTree, reply,
-      }));
+      }), access?.consume);
       return json(receipt.code, receipt.body);
     }
     if (req.method === 'POST' && u.pathname === '/api/spawn') {
@@ -4469,8 +4538,9 @@ const server = http.createServer(async (req, res) => {
       if (!nd2 || nd2.draft || !nd2.command) {
         return json(200, { ok: false, error: '回填后复检未通过（节点仍无 command）——请检查 plan 格式' });
       }
+      const approval = access?.consume();
       fs.writeFileSync(planPath, newMd, 'utf8');
-      appendEvent(wsKey, { t: 'node.specified', node: nodeId, command: command.slice(0, 300), success: b.success ? String(b.success).slice(0, 120) : undefined, by: String(b.by || '').trim() || undefined });
+      appendEvent(wsKey, { t: 'node.specified', ...(approval ? { approval, planSeal: sealPlan(newMd) } : {}), node: nodeId, command: command.slice(0, 300), success: b.success ? String(b.success).slice(0, 120) : undefined, by: String(b.by || '').trim() || undefined });
       writeProgress(wsKey);
       log(`node.specified ${wsKey}: ${nodeId}${b.by ? `（施工方 ${String(b.by).slice(0, 24)}）` : ''}`);
       return json(200, { ok: true, node: nodeId, status: 'pending', note: '命令已回填，节点可派发（quest_dispatch / after 链自动拉起）。' });
@@ -5229,12 +5299,14 @@ const server = http.createServer(async (req, res) => {
     }
     json(404, { error: 'not found' });
   } catch (e) {
+    if (e.policyError) return json(e.status, e.policyError);
     json(500, { error: String(e?.message || e) });
   }
 });
 
-const readBody = (req) => new Promise((resolve, reject) => {
+const readBody = (req) => req.questBody ??= new Promise((resolve, reject) => {
   let d = '';
+  req.setEncoding('utf8');
   req.on('data', (c) => { d += c; if (d.length > 1024 * 1024) req.destroy(); });
   req.on('end', () => { try { resolve(d ? JSON.parse(d) : {}); } catch (e) { reject(e); } });
   req.on('error', reject);

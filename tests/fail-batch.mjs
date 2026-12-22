@@ -54,13 +54,18 @@ const sb2 = await startSandbox({
   extraConfig: { notify: { kind: 'webhook', url: `http://127.0.0.1:${HOOK}/h2`, failureBatchSec: 0 }, runGate: { enabled: false }, workersEnabled: false },
 });
 const WS2 = sb2.ws.ws;
+got.length = 0;
 try {
   const plan2 = `workspace: ${WS2}\n` +
     `---node: a---\ncommand: cmd /c exit 1\ncwd: ${WS2}\nexpect_minutes: 1\n\n` +
-    `---node: b---\ncommand: cmd /c exit 1\ncwd: ${WS2}\nexpect_minutes: 1\n\n`;
+    `---node: b---\ncommand: cmd /c exit 2\ncwd: ${WS2}\nexpect_minutes: 1\n\n`;
   await sb2.api('POST', `/api/plan?ws=${encodeURIComponent(WS2)}`, { markdown: plan2 });
   await sleep(800);
-  for (const n of ['a', 'b']) await sb2.api('POST', `/api/dispatch?ws=${encodeURIComponent(WS2)}`, { node: n });
+  // 两条不同的失败命令，避免同脚本并发保护在通知测试前拦下第二条。
+  for (const node of ['a', 'b']) {
+    const result = await sb2.api('POST', '/api/dispatch?ws=' + encodeURIComponent(WS2), { node });
+    s.check('派发 ' + node, result.json.ok === true, result.json.error || '');
+  }
   await waitFor(async () => (await sb2.status(WS2)).find((n) => n.id === 'b')?.status === 'failed', 30000);
   await sleep(2500);
   const joined2 = got.join('\n');

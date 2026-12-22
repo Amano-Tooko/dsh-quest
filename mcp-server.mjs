@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { personas, childRoles } from './lib/codex-governance.mjs';
 import { threadIdPattern } from './lib/codex-receipts.mjs';
 
 // MCP 进程可能跨线程复用；没有可靠线程 ID 时只标记客户端，不猜 DSH session。
@@ -143,6 +145,7 @@ async function q(method, pathname, body, timeoutMs = 60000, signal) {
   if (body?.requestId !== undefined || body?.jobId || body?.codexReceipt) {
     const info = await q('GET', '/api/ping');
     if (info.error) return info;
+    if (body.role && pathname.startsWith('/api/spawn/codex?') && !info.capabilities?.codexGovernance) return { error: '服务不支持指定岗位，未派单' };
     if (pathname.startsWith('/api/spawn/codex?') && !info.capabilities?.codexWorkers) return { error: '服务不支持 Codex 工人，未派单' };
     if (body.codexReceipt && !info.capabilities?.codexReceipts) return { error: '服务没有启用 Codex 回执，未派单' };
     if (body.jobId && !info.capabilities?.guardedCancel) return { error: '服务不支持 jobId 保护，本次未取消任务' };
@@ -153,7 +156,8 @@ async function q(method, pathname, body, timeoutMs = 60000, signal) {
   try {
     const resp = await fetch(`${BASE}${pathname}`, {
       method,
-      headers: { 'x-quest-token': token(), 'content-type': 'application/json' },
+      headers: { 'x-quest-token': token(), 'content-type': 'application/json',
+        ...(caller.getStore() ? { 'x-quest-codex-thread': caller.getStore() } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, ac.signal]) : ac.signal,
     });
@@ -178,7 +182,35 @@ function pkgVersion() {
     return pkg.version || '0';
   } catch { return '0'; }
 }
+// Request-local context also covers tools without a by parameter (cancel, probe, files).
+const caller = new AsyncLocalStorage();
+function questTool(name, description, schema, callback) {
+  server.tool(name, description, schema, (args, extra) =>
+    caller.run(isCodex() ? requestThread(extra) || 'unbound' : null, () => callback(args, extra)));
+}
 const server = new McpServer({ name: 'quest', version: pkgVersion() });
+
+questTool(
+  'quest_codex_role',
+  '仅 Codex。查询当前线程在本工作区的身份、人设、权限和申请。传 requestRole 仅申请，不能自批。首次 main 经本机用户批准后启用独立治理。',
+  { ws: z.string().min(1), requestRole: z.enum(Object.keys(personas)).optional() },
+  async ({ ws, requestRole }, extra) => {
+    if (!requestThread(extra)) return fail({ error: 'codex-thread-required' });
+    const r = await q('POST', '/api/codex/role?ws=' + encodeURIComponent(ws), { requestRole });
+    return r.error ? fail(r) : ok(r);
+  },
+);
+questTool(
+  'quest_codex_review',
+  '登记审核意见，仅已授权 reviewer 可用。必须核对 node 与 jobId，不能审核自己提交的任务。不会改写机器判定。',
+  { ws: z.string().min(1), node: z.string().min(1), jobId: z.string().min(1),
+    opinion: z.enum(['pass', 'changes', 'uncertain']), evidence: z.string().trim().min(1).max(3000) },
+  async ({ ws, ...body }, extra) => {
+    if (!requestThread(extra)) return fail({ error: 'codex-thread-required' });
+    const r = await q('POST', '/api/codex/review?ws=' + encodeURIComponent(ws), body);
+    return r.error ? fail(r) : ok(r);
+  },
+);
 
 const receiptMode = z.enum(['pull', 'queue', 'resume']).optional()
   .describe('仅在用户要求原线程续接时选 resume（排队并尝试唤醒）或 queue（只排队）。默认拉取，计划同线程派发继承计划设置。');
@@ -194,26 +226,27 @@ function route(extra, by, mode) {
 }
 const requestKey = z.string().regex(/^[a-zA-Z0-9._:-]{1,128}$/).optional()
   .describe('每次新派单生成唯一 ID，响应丢失时用原 ID 和原参数重试，主动重跑换新 ID');
-server.tool(
+questTool(
   'quest_capabilities',
   '检查当前 MCP 桥、运行中的 Quest 服务和回执能力，不派单、不消费未读。',
   {},
   async (_, extra) => {
     const r = await q('GET', '/api/ping');
     if (r.error) return fail(r);
+    const workerAvailable = !!requestThread(extra) && !!r.capabilities?.codexWorkers;
     return ok({
       bridgeVersion: pkgVersion(), serviceVersion: r.questVersion,
       client: isCodex() ? 'codex' : server.server.getClientVersion()?.name,
       capabilities: r.capabilities || {}, legacy: !r.capabilities,
       defaultBy: defaultBy(extra), receipt: isCodex() ? 'pull' : 'client-dependent',
       threadBound: !!requestThread(extra),
-      codexWake: requestThread(extra) && r.capabilities?.codexReceipts ? 'opt-in-best-effort' : false, spawnTarget: 'dsh',
-      spawnTargets: requestThread(extra) && r.capabilities?.codexWorkers ? ['dsh', 'codex'] : ['dsh'],
+      codexWake: requestThread(extra) && r.capabilities?.codexReceipts ? 'opt-in-best-effort' : false, spawnTarget: isCodex() ? (workerAvailable ? 'codex' : null) : 'dsh',
+      spawnTargets: isCodex() ? (workerAvailable ? ['codex'] : []) : ['dsh'],
     });
   },
 );
 
-server.tool(
+questTool(
   'quest_receipts',
   '读取当前 Codex 线程的任务回执。给 receiptId 取整批，省略取最近 25 条。queued 仅表示入队，需用 quest_wait 复核当前结果。',
   { receiptId: z.string().regex(/^[a-f0-9]{32}$/).optional(), ws: z.string().optional() },
@@ -228,7 +261,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_plan',
   '写入任务线 plan.md（多节点流水线：依赖链 after、条件分支 when、自动修复 auto_fix、盯梢 watch_rules、WSL 车道 shell、冻结策略 freeze_on）。整体替换当前工作区的计划。若新计划会丢掉旧计划里未完成（非 completed）的节点，服务端会返回 409 并列出是被丢的哪些节点——先确认这是你要的，再带 force:true 重提交；不要把 409 当故障盲目重试。★节点格式（解析器只认这个，散文式 Markdown 会解析出 0 个节点）：每个节点以字面行 ---node: 节点id--- 开头，字段用行首裸 key（不要列表符号/反引号）：command: 完整命令行｜cwd: 工作目录｜success: 判据关键词(纯ASCII)｜expect_minutes: 估时｜after: 上游节点id逗号分隔｜auto_fix: true｜handoff: | 后跟缩进交接(角色/验证什么/指标/产物在哪/坑)。★意图节点：代码没写好时可不写 command，改写 intent: <要做什么一句话>——节点成 draft 状态上画布，派子对话按 handoff 施工后 quest_specify 回填命令即可派发（别因为"代码还没写"就绕开 plan 用 run/quick）。★when 条件分支语法（引用格式必须精确，写错会静默跳过下游）：when: 上游id.verdict == ok（或 != / 其它 verdict 值），或 when: 上游id.metrics.指标键 < 0.05（==/!=/<=/>=/</>，指标须是日志里会被提取的数值如 loss_last）——上游不满足条件时本节点自动 skip（适合过夜链"A 失败自动兜底 B"）。多节点 = 多个 ---node:--- 块。完整模板见 dsh-plugins/quest/PLAN-TEMPLATE.md',
   { receipt: receiptMode, markdown: z.string().describe('完整的 plan.md 内容（含 ---node: id--- 标记块）'), ws: z.string().optional().describe('工作区绝对路径'), force: z.boolean().optional().describe('确认丢弃旧计划中未完成的节点（默认 false）') },
@@ -240,7 +273,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_dispatch',
   '派发/重派任务线里的某个节点（后台执行，不等待结束）。',
   {
@@ -258,7 +291,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_register_role',
   [
     '登记/查询本工作区的岗位（reviewer、main-assistant 等自定义岗位名）。',
@@ -280,7 +313,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_register_main',
   [
     '注册自己为本工作区的主对话（新工作区冷启动第一步——回执/简报/收敛通知的定向目标）。',
@@ -299,7 +332,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_specify',
   [
     '意图节点施工回填：把写好的命令（可带 success 判据）回填进 plan 的指定节点。',
@@ -313,13 +346,13 @@ server.tool(
     by: z.string().optional().describe('施工方署名（如 zcode:glm 或子对话会话 id，留痕用）'),
     ws: z.string().optional().describe('工作区绝对路径'),
   },
-  async (a) => {
-    const r = await q('POST', `/api/specify?ws=${encodeURIComponent(a.ws || '')}`, { node: a.node, command: a.command, success: a.success, by: a.by || defaultBy() });
+  async (a, extra) => {
+    const r = await q('POST', `/api/specify?ws=${encodeURIComponent(a.ws || '')}`, { node: a.node, command: a.command, success: a.success, by: a.by || defaultBy(extra) });
     return r.error ? fail(r) : ok(r);
   },
 );
 
-server.tool(
+questTool(
   'quest_run',
   '快速单发：不写任务线，直接后台跑一个命令（含判定 + 总结 + 通知）。适合已定型的单个长任务。保存 nodeId。Codex 用 quest_wait 取结果，不能假定会话被自动唤醒。',
   {
@@ -348,7 +381,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_notify',
   [
     '点名用户（QQ）：由你决定何时打扰人——只在需要人拍板/确认/汇报重要结果时用。',
@@ -368,7 +401,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_track',
   [
     '外部任务登记（ZCode/GLM 等不走 quest 执行车道的会话用）：把你正在跑的长活（后台命令/子代理/大块分析）',
@@ -392,7 +425,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_lit',
   [
     '工具指引（已不做检索）：quest 不再内置文献检索——与 paper-fetch-mcp 的 paper_search 重复，统一归 paper-fetch-mcp。',
@@ -417,7 +450,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_status',
   [
     '查任务线全景。默认 brief（推荐）：只回 当前状态/计数/在跑节点/异常节点/最近完成 —— 几百字符。',
@@ -458,7 +491,7 @@ server.tool(
 );
 
 // 一次限时请求，服务端按节点唤醒，不消费其他客户端的未读回执。
-server.tool(
+questTool(
   'quest_wait',
   '按 ws 和节点 ID 取回状态与判定。seconds=0 立即查，默认等 10 秒。等待到期不会终止任务。遇审批、冻结或草稿立即返回。',
   {
@@ -478,7 +511,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_log',
   '读某个节点正在跑或刚跑完的日志尾部（不执行任何命令）。',
   {
@@ -492,7 +525,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_probe',
   '诊断探针：同步跑一条白名单命令并取回尾部输出（解释器跑工作区内脚本，或 -c 内联）。"现在就要看这个值"时用。'
     + '车道按命令首词自动判（Linux 绝对路径如 /home/…/bin/python → WSL；盘符 → Windows），不用说明。'
@@ -508,7 +541,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_files',
   '列目录/读文件（支持 Windows 绝对路径与 \\\\wsl$\\Ubuntu\\... UNC 路径，即 WSL 内部文件）。',
   {
@@ -521,7 +554,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_cancel',
   '人工终止一个正在运行的节点（杀整棵进程树；不触发自动修复）。tag 参数可批量收线（id 含片段的：在跑杀树、pending/frozen 落 cancelled）。',
   {
@@ -539,7 +572,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_flip',
   [
     '【已禁用直调】(2026-10-09 AI 自翻页事故后加闸)翻页是动全部会话的操作,只允许用户在 QQ 发「/q翻页」执行。',
@@ -561,16 +594,17 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_spawn',
   [
-    '明确要求委派时使用。target=codex 独立执行一次 Codex CLI 交接，须传 ws 和唯一 requestId。默认只读。用 quest_wait 查工人线程和简报，quest_log 取报告。以下规则仅限默认的 DSH 子对话：',
+    '明确要求委派时使用。Codex 客户端必须显式传 target=codex，失败后不得改派 DSH。target=codex 独立执行一次 Codex CLI 交接，须传 ws 和唯一 requestId。默认只读。用 quest_wait 查工人线程和简报，quest_log 取报告。以下规则仅限默认的 DSH 子对话：',
     '跑命令用 quest_run/plan 节点（执行者是进程）；一次性检索用你的会话内子代理；主线写码自己干。',
     'handoff 写法同 plan 节点（角色/验证什么/指标与健康范围/产物在哪/坑）；子对话干完调 quest_notify 交结构化简报，简报自动回派发者。',
     'dispatchedBy 可省略：2026-10-09 起服务端缺省自动取本工作区登记主对话（你大概率就是它）。直接用即可。',
   ].join(' '),
   {
     target: z.enum(['dsh', 'codex']).optional(),
+    role: z.enum(childRoles).optional().describe('Codex 工人岗位，默认 worker，审核/调研/助理强制只读'),
     sandbox: z.enum(['read-only', 'workspace-write']).optional().describe('仅 Codex。仅明确授权且服务允许时开启工作区写入'),
     requestId: requestKey, receipt: receiptMode,
     title: z.string().describe('子对话用途短名'),
@@ -579,7 +613,13 @@ server.tool(
     ws: z.string().optional().describe('工作区绝对路径（一般=你的 cwd）'),
     dispatchedBy: z.string().optional().describe('可省：服务端缺省取本工作区登记主对话'),
   },
-  async ({ title, handoff, deadline_minutes, ws, dispatchedBy, target, sandbox, requestId, receipt }, extra) => {
+  async ({ title, handoff, deadline_minutes, ws, dispatchedBy, target, sandbox, requestId, receipt, role }, extra) => {
+    // A DSH spawn without dispatchedBy inherits the workspace DSH main. Even an
+    // explicit target=dsh cannot route its report to the requesting Codex thread.
+    if (isCodex() && target !== 'codex') return fail({
+      error: 'codex-cross-spawn-blocked',
+      hint: '未派单。Codex 仅允许 target=codex。工人启动失败请检查 Quest 服务的 codexWorker.command，禁止改派 DSH。',
+    });
     if (target === 'codex') {
       if (!requestThread(extra) || !requestId || !ws || dispatchedBy !== undefined) {
         return fail({ error: 'Codex 工人需要当前线程元数据、ws 和 requestId，禁止代填派发者' });
@@ -587,11 +627,11 @@ server.tool(
       const owner = route(extra, undefined, receipt);
       if (owner.error) return fail(owner);
       const r = await q('POST', '/api/spawn/codex?ws=' + encodeURIComponent(ws), {
-        title, handoff, sandbox, requestId, deadlineMinutes: deadline_minutes, ...owner,
+        title, handoff, sandbox, role, requestId, deadlineMinutes: deadline_minutes, ...owner,
       });
       return r.error ? fail(r) : ok(r);
     }
-    if (sandbox || receipt || requestId || /^codex:/i.test(dispatchedBy || '')) return fail({ error: 'Codex 专属参数需要 target=codex' });
+    if (role || sandbox || receipt || requestId || /^codex:/i.test(dispatchedBy || '')) return fail({ error: 'Codex 专属参数需要 target=codex' });
     const r = await q('POST', `/api/spawn?ws=${encodeURIComponent(ws || '')}`, {
       title, handoff,
       ...(deadline_minutes ? { deadlineMinutes: deadline_minutes } : {}),
@@ -601,7 +641,7 @@ server.tool(
   },
 );
 
-server.tool(
+questTool(
   'quest_tell',
   [
     '向 quest_spawn 派出的子对话发引导消息（补充指令/修正方向）——绕开 DSH send_message 的父子会话限制。',

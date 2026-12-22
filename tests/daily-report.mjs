@@ -11,7 +11,9 @@ const stub = http.createServer((req, res) => {
   let b = '';
   req.on('data', (d) => { b += d; });
   req.on('end', () => {
-    pushes.push(b); res.writeHead(200); res.end('{"ok":true}');
+    // 同一 webhook 也会收到节点通知，不能把首条推送当成晨报。
+    if (b.includes('☀️ 晨报 ' + hhmm)) pushes.push(b);
+    res.writeHead(200); res.end('{"ok":true}');
   });
 });
 await new Promise((r) => stub.listen(QQ, '127.0.0.1', r));
@@ -21,7 +23,7 @@ const s = suite('daily-report');
 const soon = new Date(Date.now() + 90e3);
 const hhmm = `${String(soon.getHours()).padStart(2, '0')}:${String(soon.getMinutes()).padStart(2, '0')}`;
 const sb = await startSandbox({
-  name: 'daily-report', port: 3192, wsDirs: ['exp'],
+  name: 'daily-report', port: 32992, wsDirs: ['exp'],
   extraConfig: {
     notify: { kind: 'webhook', url: `http://127.0.0.1:${QQ}/hook`, dailyReport: { times: [hhmm], workingDaysOnly: false, enabled: true } },
     sweepSeconds: 5,
@@ -30,7 +32,8 @@ const sb = await startSandbox({
 const WS = sb.ws.exp.replace(/\//g, '\\');
 try {
   // 布景：交一份 plan + 跑一个成功节点（账本里有 node.completed 可统计）
-  const plan = `# 任务线：晨报测试\nworkspace: ${WS}\n---node: ok1---\ncommand: cmd /c exit 0\ncwd: ${WS}\nexpect_minutes: 1\n\n`;
+  fs.writeFileSync(path.join(WS, 'report.js'), 'console.log("REPORT_FIXTURE_OK")');
+  const plan = `# 任务线：晨报测试\nworkspace: ${WS}\n---node: ok1---\ncommand: node report.js\nsuccess: "REPORT_FIXTURE_OK"\ncwd: ${WS}\nexpect_minutes: 1\n\n`;
   await sb.api('POST', `/api/plan?ws=${encodeURIComponent(WS)}`, { markdown: plan });
   await sleep(800);
   await sb.api('POST', `/api/dispatch?ws=${encodeURIComponent(WS)}`, { node: 'ok1' });
@@ -41,7 +44,7 @@ try {
   while (pushes.length === before && Date.now() < deadline) await sleep(2000);
   s.check('① 晨报到点触发并推送', pushes.length > before, `推送数 ${before}→${pushes.length}`);
   const body = pushes[pushes.length - 1] || '';
-  s.check('② 内容含晨报头与工作区统计', body.includes('晨报') && body.includes('晨报测试'), body.slice(0, 160).replace(/\n/g, ' | '));
+  s.check('② 内容含晨报头与工作区统计', body.includes('晨报测试') && body.includes('12h 完成 1 / 失败 0'), body.slice(0, 160).replace(/\n/g, ' | '));
   s.check('③ 含收尾开关状态', body.includes('收尾'), '');
   // 去重：再等 8 秒（多轮 sweep）不应有第二条
   await sleep(8000);
