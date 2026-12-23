@@ -1,0 +1,60 @@
+name: Publish Quest to MCP Registry
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: quest-mcp-registry
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Amano-Tooko/dsh-quest' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify published release and npm metadata
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version' package.json)
+          name=$(jq -er '.mcpName' package.json)
+          pkg=$(jq -er '.name' package.json)
+          tag=$(gh release view --json tagName --jq .tagName)
+          test "$tag" = "v$version"
+          jq -e --arg v "$version" --arg n "$name" --arg p "$pkg" '
+            .version == $v and .name == $n and (.packages | length == 1) and
+            (.packages[0] | .registryType == "npm" and .version == $v and .identifier == $p)
+          ' server.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/server.json?ref=$tag" --jq .content | base64 -d | diff -u - server.json
+          path=$(jq -r '.name | @uri' server.json)
+          code=$(curl -sS --retry 3 -o response.json -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0.1/servers/$path/versions/$version")
+          case "$code" in
+            200) jq -e --arg v "$version" --arg n "$name" '.server.version == $v and .server.name == $n' response.json ;;
+            404) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+      - name: Publish registered npm package using GitHub OIDC
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/modelcontextprotocol/registry/releases/download/v1.8.31/$archive" -o "$archive"
+          echo "ad97f2a32da996c6844e8c3d2b93973a6b1970cb5353cf902c94f7283877c88f  $archive" | sha256sum -c -
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher wait-for-npm --timeout 15m
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
