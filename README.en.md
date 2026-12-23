@@ -50,7 +50,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Multi-agent collaboration and permissions</strong><br><br>
-      Configure agent roles and permissions independently for each harness. The lead assigns tasks, workers act within their permissions, and reviewers check results independently to help prevent duplicate or missed assignments.
+      Set roles and permissions per agent. The lead assigns tasks, workers act within their permissions, and reviewers check results independently.
     </td>
   </tr>
 </table>
