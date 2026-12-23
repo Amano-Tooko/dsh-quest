@@ -49,8 +49,8 @@
       Check log messages, files or metrics even after a clean exit. DSH routes receipts to the sender. Codex retrieves results by node by default.
     </td>
     <td width="50%" valign="top">
-      <strong>Codex · Role permissions</strong><br><br>
-      Let one session assign tasks, another execute them and a third review the results. Enable roles per workspace. They are off by default.
+      <strong>Multi-agent collaboration and permissions</strong><br><br>
+      Assign roles to Codex agents. The lead delegates tasks, workers act within their permissions, and reviewers independently check results. Roles are off by default and enabled per workspace.
     </td>
   </tr>
 </table>

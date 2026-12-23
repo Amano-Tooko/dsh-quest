@@ -53,8 +53,8 @@
       即使命令正常退出，也要检查约定的日志关键词、文件或指标。DSH 接收定向回执，Codex 默认按节点查询。
     </td>
     <td width="50%" valign="top">
-      <strong>Codex · 岗位权限</strong><br><br>
-      主对话派单，执行者按授权操作，审核员独立复核。按工作区启用，默认关闭。
+      <strong>多 Agent 协作与岗位权限</strong><br><br>
+      在 Codex 中为多个 Agent 分配岗位。主对话负责派单，执行者按授权操作，审核员独立复核。按工作区启用，默认关闭。
     </td>
   </tr>
 </table>
