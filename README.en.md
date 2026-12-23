@@ -4,15 +4,9 @@
   <img src="assets/dashboard-tasks.png" alt="dsh-quest console" width="760">
 </p>
 
-<h3 align="center">dsh-quest — a task workflow for AI</h3>
-
 <p align="center">
-Give any MCP client (Claude Code / Codex / Cursor / DSH…) a task-execution lane: commands run in a detached background process,<br>
-the machine checks your success criterion when they finish, and a receipt goes back to the session that dispatched the task.
-</p>
-
-<p align="center">
-  <sub>Also search: AI task queue · background jobs · MCP workflow · long-running agent tasks · task orchestration</sub>
+Run background jobs with <strong>Quick</strong> or connect dependent steps with <strong>Plan</strong> in DeepSeek Harness (DSH) and Codex.<br>
+Quest checks each step against log messages, output files or metrics and records the results in a local dashboard.
 </p>
 
 <p align="center">
@@ -71,17 +65,39 @@ the machine checks your success criterion when they finish, and a receipt goes b
 - **Reboot recovery** — tasks cut off by a machine restart are detected; with `resume_on_boot` they can be resumed.
 - **Provider-agnostic notifications** — bridge / webhook (Telegram / DingTalk / Feishu / WeCom / ntfy templates included).
 - **[Codex receipts](README-MCP.md#codex)** — Query results by job ID or opt in to queue updates in the originating thread. Resume is best effort.
-- **23 MCP tools, including optional Codex roles** — Claude Code / Codex / ZCode / Cursor can all drive it; the quest engine itself needs no model at all.
+- **[Codex roles](docs/CODEX-GOVERNANCE.zh-CN.md)** are opt-in per workspace. Assign separate permissions for dispatch, execution and independent review.
 
 ## Quick start
 
-- **Any MCP client (Claude Code / Cursor / Codex / ZCode …)**: see [README-MCP.md](README-MCP.md).
-- **GUI installer**: `npx dsh-quest-service install` (browser wizard, mirror-accelerated for China).
-- **From source (DSH plugin / service ops)**: see "Manual setup" below.
+Choose one setup path for your client.
+
+### DeepSeek Harness (DSH)
+
+Run `npx dsh-quest-service install` and select components in the browser wizard. For source deployments, see [Manual setup](#manual-setup-from-source).
+
+### Codex
+
+Install Node.js, npm and a Codex CLI that supports `codex plugin`. If you already have a checkout, start at `npm ci` in the repository root.
+
+```sh
+git clone https://github.com/Amano-Tooko/dsh-quest.git
+cd dsh-quest
+npm ci
+node tools/install-codex.mjs
+codex mcp get quest
+```
+
+The installer adds the local marketplace `dsh-quest-local`, installs the `quest` workflow plugin with its Skill and registers MCP separately. **Keep the checkout after installation.** The installer preserves existing MCP entries named `quest`. Use the last command to verify that the entry points to `mcp-server.mjs` in this checkout.
+
+By default, use `quest_wait` to retrieve results. See [Codex setup and verification](README-MCP.md#codex) for optional thread receipts and role permissions.
+
+### Other MCP clients
+
+Configure `mcpServers` using the [MCP guide](README-MCP.md).
 
 ### First run (5 minutes)
 
-1. Install: `npx dsh-quest-service install` (or the `mcpServers` config from README-MCP.md).
+1. Open a fresh client session after setup.
 2. Confirm you can see the quest tools in your AI client (`quest_run`, `quest_plan`, `quest_log`, …).
 3. Create a `hello.py` containing `print("hello")` and tell the AI:
 

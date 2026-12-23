@@ -3,18 +3,12 @@
 <!-- mcp-name: io.github.Amano-Tooko/dsh-quest -->
 
 <p align="center">
-  <img src="assets/dashboard-tasks.png" alt="dsh-quest 控制台" width="760">
-</p>
-
-<h3 align="center">dsh-quest — 给 AI 的任务工作流</h3>
-
-<p align="center">
-给任何 MCP 客户端（Claude Code / Codex / Cursor / DSH…）一条任务执行车道：命令在后台独立进程里跑，<br>
-跑完由机器按你定的判据核对，DSH 定向收回执，Codex 可按节点查结果或选择向原线程投递回执；服务重启也会接着跑。
+  <img src="assets/quest-cover.png" alt="dsh-quest · DSH 与 Codex 的 AI 任务编排与验收" width="800">
 </p>
 
 <p align="center">
-  <sub>也可以搜：AI 任务队列 · AI 后台任务 · MCP workflow · long-running agent tasks · task orchestration</sub>
+用 <strong>Quick</strong> 把训练、仿真或编译放到后台，用 <strong>Plan</strong> 按依赖顺序执行多个步骤。<br>
+Quest 按你设定的日志关键词、输出文件或指标验收每一步，并在控制台保留运行记录。
 </p>
 
 <p align="center">
@@ -37,8 +31,6 @@
 
 
 ---
-
-**Codex 用户**：在源码目录运行 `npm ci` 和 `node tools/install-codex.mjs`，安装工作流插件并复用现有 MCP 配置。见 [Codex 安装与验收](README-MCP.md#codex)。
 
 ## 它能帮你做什么
 
@@ -65,6 +57,10 @@
   </tr>
 </table>
 
+<p align="center">
+  <img src="assets/dashboard-tasks.png" alt="dsh-quest 控制台" width="760">
+</p>
+
 ---
 
 ## 更多能力 / Highlights
@@ -74,30 +70,40 @@
 - **运行中守护**：`watch_rules` 盯 NaN/OOM（可配击杀）、`progress_minutes` 进度推送、五级判定 + 超时护栏
 - **断点恢复**：机器重启后检测被腰斩的任务，可续跑（`resume_on_boot`）
 - **通知出口 provider 无关**：Telegram / 钉钉 / 飞书 / 企业微信 / ntfy 的 webhook 模板
-- **23 个 MCP 工具，含可选 Codex 岗位治理**：Claude Code / Codex / ZCode / Cursor 都能用，quest 本体零模型依赖
-
-## 🎄 彩蛋：年度节点圣诞树（`tree/`）
-
-控制台右上角 **「🎄 圣诞树」** → http://127.0.0.1:3110/tree/ 。它把你**本机 quest 账本里的年度节点**长成一棵 3D 圣诞树：爆炸（`空格` 或手势）时点任意节点卡 → 同一张「大卡片」从点击处放大到画面正中（归属 → 当前节点 → 干了什么/输出 → 关键词 GitHub 徽章 → 每周实验节奏柱状图）；树收回时卡片沿原路缩回树里。录屏/展示可用 `/tree/?clean=1`（隐藏 HUD，只留 3D 场景）。
-
-源码、数据口径与复现步骤见 **[tree/README.md](tree/README.md)**。仓库只含源码与静态资源，**不含你的节点数据/构建产物**（已在 `.gitignore`）；克隆后需要自己生成数据并构建：
-
-```sh
-cd tree && npm install && npm run data && npm run build
-# 重启 quest 服务后打开 http://127.0.0.1:3110/tree/
-```
+- **[Codex 岗位与权限](docs/CODEX-GOVERNANCE.zh-CN.md)**（默认关闭）可按工作区区分主对话、执行者和审核员，明确谁能派单、谁能执行、谁负责独立审核。
 
 ## 快速开始 / Quick Start
 
-- **非 DSH 用户（Claude Code / Cursor / ZCode 等任意 MCP 客户端）**：请看 **[README-MCP.md](README-MCP.md)**
-- **GUI 安装向导**：终端执行 `npx dsh-quest-service install`，浏览器里勾选组件一键安装（含镜像加速，国内网络友好）
-- **从源码手动安装**（DSH 插件 / 服务运维）：见下文[手动安装](#manual-setup)
+按使用的客户端任选一种安装方式。
+
+### DeepSeek Harness（DSH）
+
+运行 `npx dsh-quest-service install`，在浏览器向导中勾选所需组件。向导支持镜像加速。需要从源码部署插件或管理服务时，见[手动安装](docs/GUIDE.md#manual-setup)。
+
+### Codex
+
+需要 Node.js、npm 和支持 `codex plugin` 的 Codex CLI。已有源码的用户可直接在仓库根目录从 `npm ci` 开始。
+
+```sh
+git clone https://github.com/Amano-Tooko/dsh-quest.git
+cd dsh-quest
+npm ci
+node tools/install-codex.mjs
+codex mcp get quest
+```
+
+安装器会添加本地插件市场 `dsh-quest-local`，安装含 Skill 的 `quest` 工作流插件，并单独注册 MCP。**安装后请保留源码目录**。如果已有同名 MCP 配置，安装器会保留它。请用最后一条命令确认入口指向当前仓库的 `mcp-server.mjs`。
+
+Codex 默认用 `quest_wait` 查询结果。需要向原线程投递回执或启用岗位权限时，见 [Codex 配置与验收](README-MCP.md#codex)。
+
+### 其他 MCP 客户端
+
+按 [MCP 接入指南](README-MCP.md) 配置 `mcpServers`。
 
 ## 5 分钟上手 / First run
 
-1. **装**：终端执行 `npx dsh-quest-service install`，按浏览器向导勾选组件。
-   非 DSH 客户端（Claude Code / Cursor / Codex …）的 `mcpServers` 配置见 [README-MCP.md](README-MCP.md)。
-2. **确认连通**：在 AI 客户端的 MCP 工具列表里能看到 `quest_run`、`quest_plan`、`quest_log` 等 23 个工具。
+1. **连接 Quest**。完成上面的安装后，在客户端新开一个会话。
+2. **检查工具**。确认能看到 `quest_run`、`quest_plan` 和 `quest_log`。
 3. **跑一个最小任务**：建一个 `hello.py`（内容 `print("hello")`），然后对 AI 说：
 
    > 用 quest_run 跑 `python hello.py`，success 关键词 `hello`。
@@ -109,6 +115,17 @@ cd tree && npm install && npm run data && npm run build
 
 
 ---
+
+## 🎄 彩蛋：年度节点圣诞树（`tree/`）
+
+控制台右上角 **「🎄 圣诞树」** → http://127.0.0.1:3110/tree/ 。它把你**本机 quest 账本里的年度节点**长成一棵 3D 圣诞树：爆炸（`空格` 或手势）时点任意节点卡 → 同一张「大卡片」从点击处放大到画面正中（归属 → 当前节点 → 干了什么/输出 → 关键词 GitHub 徽章 → 每周实验节奏柱状图）；树收回时卡片沿原路缩回树里。录屏/展示可用 `/tree/?clean=1`（隐藏 HUD，只留 3D 场景）。
+
+源码、数据口径与复现步骤见 **[tree/README.md](tree/README.md)**。仓库只含源码与静态资源，**不含你的节点数据/构建产物**（已在 `.gitignore`）；克隆后需要自己生成数据并构建：
+
+```sh
+cd tree && npm install && npm run data && npm run build
+# 重启 quest 服务后打开 http://127.0.0.1:3110/tree/
+```
 
 ## 文档
 
