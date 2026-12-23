@@ -50,7 +50,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Multi-agent collaboration and permissions</strong><br><br>
-      DSH and Codex each manage roles and permissions for their own agents. The lead assigns tasks, workers act within their permissions, and reviewers check results independently to help prevent duplicate or missed assignments.
+      Manage agent roles and permissions separately for each AI client. The lead assigns tasks, workers act within their permissions, and reviewers check results independently to help prevent duplicate or missed assignments.
     </td>
   </tr>
 </table>
