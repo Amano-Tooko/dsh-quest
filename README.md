@@ -116,17 +116,6 @@ Codex 默认用 `quest_wait` 查询结果。需要向原线程投递回执或启
 
 ---
 
-## 🎄 彩蛋：年度节点圣诞树（`tree/`）
-
-控制台右上角 **「🎄 圣诞树」** → http://127.0.0.1:3110/tree/ 。它把你**本机 quest 账本里的年度节点**长成一棵 3D 圣诞树：爆炸（`空格` 或手势）时点任意节点卡 → 同一张「大卡片」从点击处放大到画面正中（归属 → 当前节点 → 干了什么/输出 → 关键词 GitHub 徽章 → 每周实验节奏柱状图）；树收回时卡片沿原路缩回树里。录屏/展示可用 `/tree/?clean=1`（隐藏 HUD，只留 3D 场景）。
-
-源码、数据口径与复现步骤见 **[tree/README.md](tree/README.md)**。仓库只含源码与静态资源，**不含你的节点数据/构建产物**（已在 `.gitignore`）；克隆后需要自己生成数据并构建：
-
-```sh
-cd tree && npm install && npm run data && npm run build
-# 重启 quest 服务后打开 http://127.0.0.1:3110/tree/
-```
-
 ## 文档
 
 - [详细文档 docs/GUIDE.md](docs/GUIDE.md) —— 架构 / 功能 / 手动安装 / 通知出口 / 任务线格式 / 跨 Agent / 安全边界
@@ -136,6 +125,7 @@ cd tree && npm install && npm run data && npm run build
 - [任务线格式 PLAN-TEMPLATE.md](PLAN-TEMPLATE.md)
 - [架构说明 docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [设计取舍 docs/DESIGN.md](docs/DESIGN.md)
 - [更新日志 CHANGELOG.md](CHANGELOG.md)
+- 🎄 [年度节点圣诞树](tree/README.md) · 用本机任务记录生成 3D 圣诞树，查看构建步骤和交互说明。
 
 ## 术语
 
