@@ -50,7 +50,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>Multi-agent collaboration and permissions</strong><br><br>
-      Assign roles to Codex agents. The lead delegates tasks, workers act within their permissions, and reviewers independently check results. Roles are off by default and enabled per workspace.
+      DSH and Codex each manage roles and permissions for their own agents. The lead assigns tasks, workers act within their permissions, and reviewers check results independently to help prevent duplicate or missed assignments.
     </td>
   </tr>
 </table>

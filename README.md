@@ -54,7 +54,7 @@
     </td>
     <td width="50%" valign="top">
       <strong>多 Agent 协作与岗位权限</strong><br><br>
-      在 Codex 中为多个 Agent 分配岗位。主对话负责派单，执行者按授权操作，审核员独立复核。按工作区启用，默认关闭。
+      DSH 和 Codex 各自管理其下 Agent 的岗位与权限。主对话负责派单，执行者按授权操作，审核员独立复核，减少重复接手和漏派。
     </td>
   </tr>
 </table>
