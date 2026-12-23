@@ -24,8 +24,15 @@ Quest checks each step against log messages, output files or metrics and records
   </sub>
 </p>
 
-[![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=version&sort=semver)](https://github.com/Amano-Tooko/dsh-quest/releases) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service) [![Dsh Quest MCP on mcprush](https://mcprush.com/badge/dsh-quest-mcp/score.svg)](https://mcprush.com/to/dsh-quest-mcp?ref=badge)
-[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-amano-tooko-dsh-quest-a95ab611/badge.svg)](https://www.tensorblock.co/mcp/servers/github-amano-tooko-dsh-quest-a95ab611)
+<p align="center">
+  <a href="https://github.com/Amano-Tooko/dsh-quest/releases"><img alt="version" src="https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=version&amp;sort=semver"></a>
+  <a href="https://www.npmjs.com/package/dsh-quest-service"><img alt="npm" src="https://img.shields.io/npm/v/dsh-quest-service"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Amano-Tooko%2Fdsh-quest/versions/latest"><img alt="Official MCP Registry: io.github.Amano-Tooko/dsh-quest" src="https://img.shields.io/badge/MCP%20Registry-listed-237d54"></a>
+  <br>
+  <a href="https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest"><img alt="Glama score" src="https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest/badges/score.svg"></a>
+  <a href="https://mcprush.com/to/dsh-quest-mcp?ref=badge"><img alt="Dsh Quest MCP on mcprush" src="https://mcprush.com/badge/dsh-quest-mcp/score.svg"></a>
+  <a href="https://www.tensorblock.co/mcp/servers/github-amano-tooko-dsh-quest-a95ab611"><img alt="Indexed on TensorBlock MCP Index" src="https://mcp-index.tensorblock.co/v1/servers/github-amano-tooko-dsh-quest-a95ab611/badge.svg"></a>
+</p>
 
 
 ---
@@ -148,12 +155,6 @@ node server.mjs                # service starts: dashboard http://127.0.0.1:3110
 
 Then edit `~/.dsh/quests/quest-config.json` (notification sink; off by default) and restart the service.
 For DSH: link/copy `dsh-plugin/` into your profile and add `"dsh-quest"` to `dsh.profile.bundles`; copy `presets/quest-worker` and `presets/quest-fixer` into `~/.dsh/.agent-presets/`.
-
-## Listing
-
-- Glama: https://glama.ai/mcp/servers/Amano-Tooko/dsh-quest
-- Official MCP Registry: `io.github.Amano-Tooko/dsh-quest`
-- npm: https://www.npmjs.com/package/dsh-quest-service
 
 ## Related
 
