@@ -33,6 +33,8 @@
 </p>
 
 [![version](https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver) ](https://github.com/Amano-Tooko/dsh-quest/releases) [![npm](https://img.shields.io/npm/v/dsh-quest-service)](https://www.npmjs.com/package/dsh-quest-service) [![Dsh Quest MCP on mcprush](https://mcprush.com/badge/dsh-quest-mcp/score.svg)](https://mcprush.com/to/dsh-quest-mcp?ref=badge)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-amano-tooko-dsh-quest-a95ab611/badge.svg)](https://www.tensorblock.co/mcp/servers/github-amano-tooko-dsh-quest-a95ab611)
+
 
 ---
 
