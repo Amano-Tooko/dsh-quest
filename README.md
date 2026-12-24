@@ -39,22 +39,22 @@
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <strong>Quick · 后台执行</strong><br><br>
-      把训练、仿真或编译交给独立进程。对话可以继续，随时能查进度和日志。
+      <strong>后台执行与断点续跑</strong><br><br>
+      关掉对话，训练、仿真或编译仍在后台运行。机器重启后，支持断点恢复的任务可从上次保存的位置继续。
     </td>
     <td width="50%" valign="top">
-      <strong>Plan · 依赖调度</strong><br><br>
-      先跑仿真，检查数据，再训练模型。用 <code>after</code> 指定顺序，用 <code>when</code> 设置分支。
+      <strong>依赖调度与条件分支</strong><br><br>
+      仿真结束后自动检查数据，检查通过再启动训练。如果缺了几组数据，就按预设分支补跑对应工况。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>验收与回执</strong><br><br>
-      即使命令正常退出，也要检查约定的日志关键词、文件或指标。DSH 接收定向回执，Codex 默认按节点查询。
+      <strong>自动验收与失败修复</strong><br><br>
+      命令结束后，Quest 按约定检查日志、文件或指标。验收失败时，可按预设次数尝试自动修复并重跑。
     </td>
     <td width="50%" valign="top">
       <strong>多 Agent 协作与岗位权限</strong><br><br>
-      独立配置 Agent 的岗位与权限。主对话负责派单，执行者按授权操作，审核员独立复核，减少重复接手和漏派。
+      为每个 Agent 配置岗位与权限，回执定向返回派单对话。谁派单、谁执行、验收是否通过，都能在任务账本里查到。
     </td>
   </tr>
 </table>

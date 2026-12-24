@@ -35,22 +35,22 @@
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <strong>Quick · Background jobs</strong><br><br>
-      Run training, simulations or builds in a separate process. Keep working in chat and check progress or logs at any time.
+      <strong>Background jobs and checkpoints</strong><br><br>
+      Training, simulations and builds keep running after you close the chat. After a reboot, jobs that support checkpoints can resume from the last save.
     </td>
     <td width="50%" valign="top">
-      <strong>Plan · Dependencies</strong><br><br>
-      Run a simulation, validate the data, then train a model. Use <code>after</code> for dependencies and <code>when</code> for branches.
+      <strong>Dependencies and conditional branches</strong><br><br>
+      After a simulation, Quest checks the data. Set the workflow to start training if the checks pass or rerun missing cases if they fail.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>Checks and receipts</strong><br><br>
-      Check log messages, files or metrics even after a clean exit. DSH routes receipts to the sender. Codex retrieves results by node by default.
+      <strong>Automatic checks and repairs</strong><br><br>
+      Even after a clean exit, Quest checks the logs, files or metrics you specify. Enable automatic repairs to retry failed tasks within a set limit.
     </td>
     <td width="50%" valign="top">
-      <strong>Multi-agent collaboration and permissions</strong><br><br>
-      Set roles and permissions per agent. The lead assigns tasks, workers act within their permissions, and reviewers check results independently.
+      <strong>Agent roles and permissions</strong><br><br>
+      Set permissions per agent and route receipts back to the assigning chat. The task ledger shows who assigned each job, who ran it and whether it passed.
     </td>
   </tr>
 </table>
