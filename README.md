@@ -1,13 +1,13 @@
 <!-- mcp-name: io.github.Amano-Tooko/dsh-quest -->
 
 <p align="center">
-  <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · DSH 与 Codex 的 AI 任务编排与验收" width="640"></a>
+  <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · AI 任务编排与验收" width="640"></a>
 </p>
 
-<h3 align="center">让 AI 在后台跑任务，按你的标准验收。</h3>
+<h3 align="center">现有 AI Agent 的可靠任务执行层</h3>
 
 <p align="center">
-  在 DeepSeek Harness（DSH）和 Codex 里，把仿真、训练、评估串成一条工作流。<br>本地运行，支持 MCP。每一步的日志和验收结果都能在控制台查看。
+  让 AI 在后台跑构建、测试和批处理任务，按你设定的标准逐步验收。<br>Quest 在本地运行，支持 MCP。每一步的进度、日志和验收结果都能在控制台查看。
 </p>
 
 <p align="center">

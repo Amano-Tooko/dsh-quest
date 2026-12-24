@@ -1,9 +1,9 @@
 <h1 align="center">dsh-quest</h1>
 
-<h3 align="center">Run jobs in the background. Check the results on your terms.</h3>
+<h3 align="center">A reliable task execution layer for the AI agents you already use</h3>
 
 <p align="center">
-  Connect simulations, training and evaluation in DeepSeek Harness (DSH) and Codex.<br>Quest runs locally, supports MCP and shows logs and results for each step.
+  Run builds, tests and batch jobs in the background. Quest checks each step against your criteria.<br>Quest runs locally, supports MCP and shows progress, logs and results for each step in the dashboard.
 </p>
 
 <p align="center">
