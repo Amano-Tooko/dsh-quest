@@ -42,4 +42,9 @@ s.check('⑦ 启动链兜住了失败（.catch bootFailed）', /loadWs\(\)\.then
 s.check('⑧ 请求带超时（不会无限挂住）', /AbortController/.test(html) && /ac\.abort\(\)/.test(html), 'api() 没有超时保护');
 s.check('⑨ 首屏看门狗在（纯挂住也能说话）', /加载超时/.test(html), '没有首屏看门狗');
 
+
+s.check('⑩ 超时给足且不按 hostname 分档（远程/隧道首屏常 >12s，经 localhost 转发时会被误判）',
+  /const API_TIMEOUT_MS = 60000;/.test(html) && /const BOOT_WATCHDOG_MS = 65000;/.test(html),
+  '超时被改回按 IS_REMOTE 分档或短于 60s：远程/隧道访问容易误报加载超时');
+
 s.done();

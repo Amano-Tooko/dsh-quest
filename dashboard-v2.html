@@ -360,6 +360,11 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
+// 远程访问（反代/隧道/端口转发）首屏连接常要十几秒甚至更久；不能按 hostname 猜"本地/远程"
+// （经 localhost 隧道或转发访问时 hostname 仍是 127.0.0.1 / localhost，之前只给 12s 看门狗 → 误报超时）。
+// 统一给足时间：请求 60s、首屏看门狗 65s。
+const API_TIMEOUT_MS = 60000;
+const BOOT_WATCHDOG_MS = 65000;
 let TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('questTok') || '';
 function showTokbar() {
   if (document.getElementById('tokbar')) return;
@@ -379,12 +384,12 @@ async function api(path, opt) {
   // 每个请求都带超时与自述错误（2026-09-14 远程事故）：以前 fetch 挂住或 401 时**什么都不说**，
   // 页面就永久停在初始的"读取中…"，人只能猜是本地还是远程坏了。现在失败一定有一条带 URL 的说明。
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 15000);
+  const timer = setTimeout(() => ac.abort(), API_TIMEOUT_MS);
   let r;
   try {
     r = await fetch(path, { ...(opt || {}), signal: ac.signal, headers: { 'x-quest-token': TOKEN, ...((opt && opt.headers) || {}) } });
   } catch (e) {
-    const why = (e && e.name === 'AbortError') ? '15 秒无响应' : `请求失败（${e && e.message}）`;
+    const why = (e && e.name === 'AbortError') ? (Math.round(API_TIMEOUT_MS / 1000) + ' 秒无响应') : `请求失败（${e && e.message}）`;
     throw new Error(`${why} · ${path}${/^http/.test(location.protocol) && location.hostname !== '127.0.0.1' ? '（远程访问请确认地址里带 ?token=… 且 relay/quest 在跑）' : ''}`);
   } finally {
     clearTimeout(timer);
@@ -1361,7 +1366,7 @@ function bootFailed(e) {
   const m = $('#wsmeta'); if (m) m.textContent = '⚠️ ' + msg;
   toast('加载失败：' + msg);
 }
-// 首屏看门狗：连异常都没有的"纯挂住"（网络停在中途）也要在 12 秒后说话，而不是永远"读取中…"
+// 首屏看门狗：连异常都没有的"纯挂住"（网络停在中途）也要说话，而不是永远"读取中…"；统一 65s 兜底，不按 hostname 区分。
 setTimeout(() => {
   if (lastStatus) return;
   const t = $('#trkState');
@@ -1369,9 +1374,9 @@ setTimeout(() => {
     t.textContent = '加载超时';
     t.className = 'pill bad';
     const m = $('#wsmeta');
-    if (m) m.textContent = '⚠️ 12 秒内没读到数据：检查地址里是否有 ?token=…、quest 是否在跑（node tools/when-idle.mjs）；点右上「刷新」重试';
+    if (m) m.textContent = `⚠️ ${Math.round(BOOT_WATCHDOG_MS / 1000)} 秒内没读到数据：检查地址里是否有 ?token=…、quest 是否在跑（node tools/when-idle.mjs）；点右上「刷新」重试`;
   }
-}, 12000);
+}, BOOT_WATCHDOG_MS);
 loadWs().then(async () => { await loadTasks(); fillLogNodes(); pump(); }).catch(bootFailed);
 // 运行中的"已跑 X分Y秒"要自己走动；同时兜住长轮询万一断线时的刷新
 setInterval(() => {
