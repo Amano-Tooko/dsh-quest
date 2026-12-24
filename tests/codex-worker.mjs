@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
+import { permitReadOnlyNonGit } from '../lib/codex-worker.mjs';
 import { governance } from '../lib/codex-governance.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -18,8 +19,13 @@ const fixture = `
   assert.ok(!args.join(' ').includes('PRIVATE'));
   const prompt = require('node:fs').readFileSync(0, 'utf8');
   assert.ok(prompt.includes('PRIVATE'));
+  assert.equal(args.includes('--skip-git-repo-check'),prompt.includes('ALLOW_ROOT'));
   assert.equal(sandbox, prompt.includes('WRITE_TEST') ? 'workspace-write' : 'read-only');
   if (prompt.includes('ROLE_TEST')) assert.ok(prompt.includes('只读核对'));
+  if (prompt.includes('UNTRUSTED')) {
+    console.error('PRIVATE Not inside a trusted directory and --skip-git-repo-check was not specified.');
+    process.exit(1);
+  }
   const emit = o => console.log(JSON.stringify(o));
   emit({type:'thread.started',thread_id:'${worker}'});
   if (prompt.includes('HANG')) setTimeout(() => {}, 30000);
@@ -74,6 +80,10 @@ try {
     if (mode === 'HANG') await call('quest_cancel', { ws, node: r.nodeId, jobId: r.jobId, reason: 'test' });
     assert.equal((await wait(r)).status, mode === 'HANG' ? 'cancelled' : 'failed');
   }
+  const blocked = await wait(await call('quest_spawn', { ...req, handoff:'PRIVATE UNTRUSTED', requestId:randomUUID() }));
+  assert.equal(blocked.status,'failed');
+  assert.equal(blocked.detail,'cli-workspace-untrusted');
+  assert.equal(blocked.codexWorker.threadId,undefined);
   const review = { ...req, role: 'reviewer', handoff: 'PRIVATE ROLE_TEST', requestId: randomUUID() };
   await call('quest_spawn', { ...review, sandbox: 'workspace-write', requestId: randomUUID() }, true);
   const report = await wait(await call('quest_spawn', review));
@@ -83,8 +93,23 @@ try {
   const cfgPath = path.join(sb.home,'quest-config.json');
   const config = JSON.parse(fs.readFileSync(cfgPath,'utf8'));
   config.codexWorker.allowWrite = true;
+  const root = fs.realpathSync.native(ws);
+  const sub = path.join(root,'nested');
+  fs.mkdirSync(sub);
+  const link = path.join(root,'alias');
+  fs.symlinkSync(sub,link,process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(permitReadOnlyNonGit(link,'read-only',[link]),false);
+  assert.equal(permitReadOnlyNonGit(root,'read-only',undefined),false);
+  assert.equal(permitReadOnlyNonGit(root,'read-only',['.']),false);
+  assert.equal(permitReadOnlyNonGit(root,'read-only',[root]),true);
+  assert.equal(permitReadOnlyNonGit(sub,'read-only',[root]),false);
+  assert.equal(permitReadOnlyNonGit(root,'read-only',[sub]),false);
+  assert.equal(permitReadOnlyNonGit(root,'workspace-write',[root]),false);
+  config.codexWorker.readOnlyNonGitRoots = [root];
   fs.writeFileSync(cfgPath, JSON.stringify(config));
   assert.equal((await sb.api('POST','/api/config/reload',{})).json.ok,true);
+  const allowed = await wait(await call('quest_spawn',{...review,ws:root,handoff:'PRIVATE ALLOW_ROOT',requestId:randomUUID()}));
+  assert.equal(allowed.status,'completed');
   const policy = governance(sb.home);
   policy.owner(ws,'approve',policy.profile(ws,parent,'main').gateId);
   const write = { ...req, sandbox:'workspace-write', handoff:'PRIVATE WRITE_TEST', requestId:randomUUID() };
@@ -94,7 +119,7 @@ try {
   assert.equal(policy.owner(ws,'list').gates.length,0);
   assert.equal(policy.profile(ws,worker).role,null);
   const history = ledgerOf(sb.home, ws);
-  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 6);
+  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 8);
   assert.doesNotMatch(JSON.stringify(history), /PRIVATE|spawn.created|notify.escalate/);
   console.log('PASS independent worker, parent routing, report, read-only, retry, error, cancellation');
 } finally {

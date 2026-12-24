@@ -876,13 +876,13 @@ function renderSpawned(d) {
     const w = n.codexWorker;
     const fail = ['failed','timeout'].includes(n.status);
     const label = n.status==='completed' ? '已交简报' : (TRK_TXT[n.status] || n.status);
-    const detail = !fail ? '' : ({'cli-not-found':'未找到 CLI','cli-exit':'CLI 异常退出'}[n.judgeDetail] || n.judgeDetail || n.detail || '');
-    const thread = w.threadId || (n.status==='running' ? '等待线程 ID' : '未取得线程 ID');
+    const detail = !fail ? '' : ({'cli-not-found':'未找到 CLI，请检查 codexWorker.command','cli-exit':'CLI 异常退出（退出码 '+(n.exitCode??'未知')+'，原因未记录）','cli-workspace-untrusted':'工作目录未受信任，请检查 Git 仓库或只读目录授权','cli-login-required':'服务账户需要登录 Codex','cli-unsupported':'CLI 不支持启动参数'}[n.judgeDetail] || n.judgeDetail || n.detail || '');
+    const thread = w.threadId || (n.status==='running' ? '等待 CLI 返回线程 ID' : 'CLI 未返回线程 ID');
     const date = n.startedAt ? new Date(n.startedAt).toLocaleString('zh-CN',{hour12:false}) : '';
     return `<div class="obj">
-      <div class="who"><b>Codex · ${esc(codexRoleLabels[w.role]||w.role||'工人')}</b>　${esc(w.title||n.id)}
+      <div class="who"><b title="Quest 通过 codex exec 独立启动，不继承主对话历史">Codex · ${esc(codexRoleLabels[w.role]||w.role||'工人')}</b>　${esc(w.title||n.id)}
         <div class="mut">${esc(date)} · ${esc(thread)}</div>
-        <div class="mut">派发 · ${esc(n.by||'未知')}</div></div>
+        <div class="mut">CLI 独立任务 · 派发方 ${esc(n.by||'未知')}</div></div>
       <span class="workerState" style="color:var(${fail?'--bad':n.status==='running'?'--run':'--dim'})">${esc([label,detail].filter(Boolean).join(' · '))}</span>
       <button class="act" data-worker="${esc(n.id)}">${n.status==='completed'?'查看简报':'日志'}</button></div>`;
   }).join('');
