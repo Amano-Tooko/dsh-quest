@@ -48,7 +48,7 @@ try {
   const {data:registered} = await request({},key);
   assert.equal(registered.roles[reviewer],'reviewer');
   assert.equal((await request({ action:'disable',revision:active.revision },key)).code,409);
-  const cmd = { dispatchedBy:'codex:'+main, requestId:randomUUID(), command:'echo PRIVATE', cwd:alpha };
+  const cmd = { dispatchedBy:'codex:'+main, requestId:randomUUID(), command:'del PRIVATE', cwd:alpha };
   assert.throws(()=>policy.check({ ws:alpha, actor:main, op:'run',body:cmd }).consume(),/pending/);
   assert.ok(!JSON.stringify((await request()).data).includes('PRIVATE'));
   const pending = (await request({},key)).data.gates[0];

@@ -87,7 +87,7 @@ async function serviceState() {
   // 老版本 quest 没有 /api/ping 会回 404：只要能在限时内应答，进程就是在的，照样算 ok
   // （令牌不对这类错误留给真正的工具调用去如实报）。
   try {
-    await fetch(`${BASE}/api/ping`, { headers: { 'x-quest-token': token() }, signal: AbortSignal.timeout(1500) });
+    await fetch(`${BASE}/api/ping`, { headers: { 'x-quest-token': token(), 'x-quest-bridge-version': BRIDGE_VERSION }, signal: AbortSignal.timeout(1500) });
     return 'ok';
   } catch { /* 没在限时内应答：下面用端口有没有人听来判断 */ }
   return (await portListening()) ? 'slow' : 'down';
@@ -156,7 +156,7 @@ async function q(method, pathname, body, timeoutMs = 60000, signal) {
   try {
     const resp = await fetch(`${BASE}${pathname}`, {
       method,
-      headers: { 'x-quest-token': token(), 'content-type': 'application/json',
+      headers: { 'x-quest-token': token(), 'x-quest-bridge-version': BRIDGE_VERSION, 'content-type': 'application/json',
         ...(caller.getStore() ? { 'x-quest-codex-thread': caller.getStore() } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, ac.signal]) : ac.signal,
@@ -183,12 +183,13 @@ function pkgVersion() {
   } catch { return '0'; }
 }
 // Request-local context also covers tools without a by parameter (cancel, probe, files).
+const BRIDGE_VERSION = pkgVersion();
 const caller = new AsyncLocalStorage();
 function questTool(name, description, schema, callback) {
   server.tool(name, description, schema, (args, extra) =>
     caller.run(isCodex() ? requestThread(extra) || 'unbound' : null, () => callback(args, extra)));
 }
-const server = new McpServer({ name: 'quest', version: pkgVersion() });
+const server = new McpServer({ name: 'quest', version: BRIDGE_VERSION });
 
 questTool(
   'quest_codex_role',
@@ -256,7 +257,7 @@ questTool(
     if (r.error) return fail(r);
     const workerAvailable = !!requestThread(extra) && !!r.capabilities?.codexWorkers;
     return ok({
-      bridgeVersion: pkgVersion(), serviceVersion: r.questVersion,
+      bridgeVersion: BRIDGE_VERSION, serviceVersion: r.questVersion,
       client: isCodex() ? 'codex' : server.server.getClientVersion()?.name,
       capabilities: r.capabilities || {}, legacy: !r.capabilities,
       defaultBy: defaultBy(extra), receipt: isCodex() ? 'pull' : 'client-dependent',
@@ -269,7 +270,7 @@ questTool(
 
 questTool(
   'quest_receipts',
-  '读取当前 Codex 线程的任务回执。给 receiptId 取整批，省略取最近 25 条。queued 仅表示入队，需用 quest_wait 复核当前结果。',
+  '读取当前 Codex 线程的任务回执。给 receiptId 取整批，省略取最近 25 条。queued 仅表示入队，owner-active 表示已有写入者，fetchedAt 只表示原线程按 ID 取过回执。需用 quest_wait 复核当前结果。',
   { receiptId: z.string().regex(/^[a-f0-9]{32}$/).optional(), ws: z.string().optional() },
   async ({ receiptId, ws }, extra) => {
     const threadId = requestThread(extra);
@@ -284,7 +285,7 @@ questTool(
 
 questTool(
   'quest_plan',
-  '写入任务线 plan.md（多节点流水线：依赖链 after、条件分支 when、自动修复 auto_fix、盯梢 watch_rules、WSL 车道 shell、冻结策略 freeze_on）。整体替换当前工作区的计划。若新计划会丢掉旧计划里未完成（非 completed）的节点，服务端会返回 409 并列出是被丢的哪些节点——先确认这是你要的，再带 force:true 重提交；不要把 409 当故障盲目重试。★节点格式（解析器只认这个，散文式 Markdown 会解析出 0 个节点）：每个节点以字面行 ---node: 节点id--- 开头，字段用行首裸 key（不要列表符号/反引号）：command: 完整命令行｜cwd: 工作目录｜success: 判据关键词(纯ASCII)｜expect_minutes: 估时｜after: 上游节点id逗号分隔｜auto_fix: true｜handoff: | 后跟缩进交接(角色/验证什么/指标/产物在哪/坑)。★意图节点：代码没写好时可不写 command，改写 intent: <要做什么一句话>——节点成 draft 状态上画布，派子对话按 handoff 施工后 quest_specify 回填命令即可派发（别因为"代码还没写"就绕开 plan 用 run/quick）。★when 条件分支语法（引用格式必须精确，写错会静默跳过下游）：when: 上游id.verdict == ok（或 != / 其它 verdict 值），或 when: 上游id.metrics.指标键 < 0.05（==/!=/<=/>=/</>，指标须是日志里会被提取的数值如 loss_last）——上游不满足条件时本节点自动 skip（适合过夜链"A 失败自动兜底 B"）。多节点 = 多个 ---node:--- 块。完整模板见 dsh-plugins/quest/PLAN-TEMPLATE.md',
+  '写入任务线 plan.md（多节点流水线：依赖链 after、条件分支 when、自动修复 auto_fix、盯梢 watch_rules、WSL 车道 shell、冻结策略 freeze_on）。Codex 可按目标精简，无固定阶段。独立新一轮用新 ID，整体替换并存档旧版，保留未完成工作及所需依赖。支持 codexCompletedArchive 时移出 completed 无需审批。运行中不能移出，其他非 completed 遇 409 先核对，确认放弃再按权限带 force:true 提交，不盲重试。写完查状态，按授权派发尚未启动的就绪链头，完成后核验产物。★节点格式（解析器只认这个，散文式 Markdown 会解析出 0 个节点）：每个节点以字面行 ---node: 节点id--- 开头，字段用行首裸 key（不要列表符号/反引号）：command: 完整命令行｜cwd: 工作目录｜success: 判据关键词(纯ASCII)｜expect_minutes: 估时｜after: 上游节点id逗号分隔｜auto_fix: true｜handoff: | 后跟缩进交接(角色/验证什么/指标/产物在哪/坑)。★意图节点：代码没写好时可不写 command，改写 intent: <要做什么一句话>——节点成 draft 状态上画布，派子对话按 handoff 施工后 quest_specify 回填命令即可派发（别因为"代码还没写"就绕开 plan 用 run/quick）。★when 条件分支语法（引用格式必须精确，写错会静默跳过下游）：when: 上游id.verdict == ok（或 != / 其它 verdict 值），或 when: 上游id.metrics.指标键 < 0.05（==/!=/<=/>=/</>，指标须是日志里会被提取的数值如 loss_last）——上游不满足条件时本节点自动 skip（适合过夜链"A 失败自动兜底 B"）。多节点 = 多个 ---node:--- 块。完整模板见 dsh-plugins/quest/PLAN-TEMPLATE.md',
   { receipt: receiptMode, markdown: z.string().describe('完整的 plan.md 内容（含 ---node: id--- 标记块）'), ws: z.string().optional().describe('工作区绝对路径'), force: z.boolean().optional().describe('确认丢弃旧计划中未完成的节点（默认 false）') },
   async ({ markdown, ws, force, receipt }, extra) => {
     const owner = route(extra, undefined, receipt);

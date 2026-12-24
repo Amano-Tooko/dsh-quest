@@ -53,6 +53,46 @@ const warning = await deliverToCodex([{ threadId: a, mode: 'resume', id: batchId
 assert.equal(warning.status, 'queued');
 assert.equal(warning.resume, 'failed');
 
+const managed = { autoStartDaemon: true, executable: 'packaged-codex' };
+const calls = [];
+function fakeCli(exe, args, options, cb) {
+  calls.push(args[0]);
+  assert.equal(exe, managed.executable);
+  assert.equal(options.shell, false);
+  if (args[0] === 'app-server') {
+    assert.deepEqual(args, ['app-server','daemon','start']);
+    return cb(null, '{}', '');
+  }
+  cb(null, 'Queued message 456 for thread ' + a, '');
+}
+const resumeBatch = [{ threadId:a, mode:'resume', id:batchId }];
+const results = await Promise.all([1,2].map(() => deliverToCodex(resumeBatch, managed, fakeCli)));
+assert.deepEqual(calls, ['app-server','queue','queue']);
+assert.ok(results.every(r => r.resume === 'requested'));
+calls.length = 0;
+await deliverToCodex([{...resumeBatch[0], mode:'queue'}], managed, fakeCli);
+await deliverToCodex(resumeBatch, {...managed, remote:'ws://127.0.0.1:5555'}, fakeCli);
+assert.deepEqual(calls, ['queue','queue']);
+calls.length = 0;
+const fallback = await deliverToCodex(resumeBatch, managed, (_,args,opts,cb) => {
+  calls.push(args[0]);
+  if (args[0] === 'app-server') return cb(new Error(), '', 'no complete local package');
+  cb(null, 'Queued message 789 for thread ' + a, 'Could not resume thread');
+});
+assert.deepEqual(calls, ['app-server','queue']);
+assert.equal(fallback.status, 'queued');
+assert.equal(fallback.resume, 'failed');
+assert.equal(fallback.reason, 'daemon-package-missing');
+
+const busy = await deliverToCodex(resumeBatch, {}, (_,args,opts,cb) =>
+  cb(null, 'Queued message 123 for thread ' + a, 'Warning: message was queued, but could not resume thread ' + a + ': thread/resume failed: thread ' + a + ' already has an active writer (code -32600)'));
+assert.equal(busy.status, 'queued');
+assert.equal(busy.resume, 'owner-active');
+assert.equal(busy.reason, 'active-writer');
+const offline = await deliverToCodex(resumeBatch, {}, (_,args,opts,cb) =>
+  cb(null, 'Queued message 321 for thread ' + a, 'could not resume thread: failed to connect to app-server-control.sock'));
+assert.equal(offline.reason, 'daemon-unreachable');
+
 const port = 3199;
 const sb = await startSandbox({ name: 'codex-receipts-' + process.pid, port,
   extraConfig: { codexReceipts: { executable: 'quest-test-missing-cli-' + randomUUID(), batchMs: 60 } } });
@@ -96,6 +136,14 @@ try {
   assert.equal(snapshot.delivery.reason, 'cli-not-found');
   assert.equal(snapshot.delivery.receiptId, items.find(i => i.node === 'next').id);
   assert.deepEqual((await call(b, 'quest_receipts', { receiptId: items[0].id })).items, []);
+  const receiptId = snapshot.delivery.receiptId;
+  await call(b, 'quest_receipts', { receiptId });
+  assert.ok(!(await list(a)).some(i => i.fetchedAt));
+  const fetched = (await call(a, 'quest_receipts', { receiptId })).items[0];
+  assert.ok(fetched.fetchedAt);
+  assert.equal(fetched.reason, 'cli-not-found');
+  assert.equal((await call(a, 'quest_receipts', { receiptId })).items[0].fetchedAt, fetched.fetchedAt);
+  assert.equal(ledgerOf(sb.home,ws).filter(e=>e.t==='notify.codex' && e.fetchedAt).length,1);
   assert.ok(!ledgerOf(sb.home, ws).some(e => ['notify.escalate','notify.receipt'].includes(e.t)));
   console.log('PASS thread metadata, DAG isolation, gate rejection, batching, recovery, uncertain delivery, CLI warning');
 } finally {

@@ -199,7 +199,7 @@ function parsePlan(markdown) {
  * 不存档 = 覆盖即永久丢失依赖关系（箭头）与 handoff）。
  * 只存"有条目节点"的 plan：快速单发自动补的空壳不值一存。绝不覆盖已有存档（同一毫秒也加后缀）。
  */
-function archivePlanIfNeeded(wsKey) {
+function archivePlanIfNeeded(wsKey, required = false) {
   try {
     const dir = dirOf(wsKey);
     const f = path.join(dir, 'plan.md');
@@ -213,9 +213,13 @@ function archivePlanIfNeeded(wsKey) {
     const title = String(parsed.meta?.title || 'plan').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'plan';
     let out = path.join(pd, `${ts}__${title}__${parsed.nodes.length}n.md`);
     for (let i = 2; fs.existsSync(out) && i < 50; i++) out = path.join(pd, `${ts}__${title}__${parsed.nodes.length}n-${i}.md`);
-    fs.writeFileSync(out, md, 'utf8');
+    fs.writeFileSync(out, md, { encoding: 'utf8', flag: 'wx' });
     return out;
-  } catch (e) { log('存档 plan 失败:', e?.message); return null; }
+  } catch (e) {
+    log('存档 plan 失败:', e?.message);
+    if (required) deny('plan-archive-failed', { hint: '旧计划未替换，请检查存档目录和写入权限。' }, 500);
+    return null;
+  }
 }
 
 /** 状态推导：从 ledger 事件流重建各节点当前状态。 */
@@ -3034,20 +3038,46 @@ function newerVersion(latest, current) {
   for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
   return false;
 }
+const stablePattern = /^(?:0|[1-9]\d{0,7})\.(?:0|[1-9]\d{0,7})\.(?:0|[1-9]\d{0,7})$/;
+const bridges = new Map();
+function observeBridge(v) {
+  if (!v || !stablePattern.test(v)) return;
+  bridges.delete(v);
+  bridges.set(v, Date.now());
+  if (bridges.size > 16) bridges.delete(bridges.keys().next().value);
+}
+let stable = null, checkedAt = 0, attemptedAt = 0, checking;
+function versionInfo() {
+  const recent = [...bridges].filter(([,t]) => Date.now()-t < 900000).map(([v]) => v);
+  return { service: QUEST_VERSION, bridges: recent, stable, checkedAt,
+    failed: attemptedAt > checkedAt && !checking, newer: !!stable && newerVersion(stable, QUEST_VERSION) };
+}
+async function queryStable() {
+  if (checking) return checking;
+  if (Date.now()-attemptedAt < 30000) return checkedAt >= attemptedAt ? stable : null;
+  attemptedAt = Date.now();
+  checking = (async () => {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${QUEST_REPO}/releases/latest`, {
+        headers: { 'user-agent': 'dsh-quest', accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10000), redirect: 'error'
+      });
+      if (!r.ok) return null;
+      const release = await r.json();
+      const v = String(release.tag_name || '').replace(/^v/i, '');
+      if (release.draft || release.prerelease || !stablePattern.test(v)) return null;
+      checkedAt = Date.now();
+      stable = v;
+      return v;
+    } catch { return null; }
+  })();
+  try { return await checking; } finally { checking = null; }
+}
 async function checkQuestUpdate() {
   if (CFG.updateCheck === false || notifyKind(CFG) === 'off') return;
   try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 10000);
-    const r = await fetch(`https://api.github.com/repos/${QUEST_REPO}/releases/latest`, {
-      headers: { 'user-agent': 'dsh-quest', accept: 'application/vnd.github+json' },
-      signal: ctl.signal,
-    });
-    clearTimeout(t);
-    if (!r.ok) return;
-    const tag = ((await r.json()) || {}).tag_name || '';
-    const latest = String(tag).replace(/^v/i, '');
-    if (!/^\d+\.\d+\.\d+/.test(latest) || !newerVersion(latest, QUEST_VERSION)) { updateInfo = null; return; }
+    const latest = await queryStable();
+    if (!latest || !newerVersion(latest, QUEST_VERSION)) { updateInfo = null; return; }
     let st = {}; try { st = JSON.parse(fs.readFileSync(updateCheckStateFile(), 'utf8')) || {}; } catch {}
     updateInfo = { current: QUEST_VERSION, latest, notified: st.notified === latest };
     if (st.notified === latest) return; // 该版本已推过
@@ -3584,27 +3614,6 @@ function classifyRunCommand(command, cwd) {
   return { level: 'confirm', why: '非白名单解释器命令' };
 }
 
-// Shared DSH classifier stays unchanged. Only straightforward local script
-// invocations qualify for unattended execution under a registered Codex main.
-function codexCommandRisk(command, cwd) {
-  const text = String(command).trim();
-  const result = classifyRunCommand(text, cwd);
-  if (result.level !== 'ok') return result.why;
-  if (/[&|;<>`$%\r\n^]/.test(text) || /(?:^|[\\/\s])\.\.(?:[\\/\s]|$)/.test(text))
-    return '命令包含 shell 操作符、变量或上级路径';
-  const [exe, script, moduleName] = shellSplit(text);
-  if (/^python(?:3)?(?:\.exe)?$/i.test(exe) && script === '-m' && ['pytest','unittest'].includes(moduleName)) return null;
-  if (/^node(?:\.exe)?$/i.test(exe) && script === '--test') return null;
-  if (!INTERPRETER_RE.test(exe) || !script || script.startsWith('-') ||
-      !/\.(?:py|js|mjs|cjs|ts|r|jl|m)$/i.test(script)) return '需要核实解释器、内联代码或脚本参数';
-  if (/codex-owner|quest-codex-owner|codex-governance\.json/i.test(text)) return '涉及岗位管理';
-  const root = fs.realpathSync.native(cwd);
-  const candidate = path.resolve(cwd, script);
-  const rel = path.relative(root, fs.existsSync(candidate) ? fs.realpathSync.native(candidate) : candidate);
-  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return '脚本不在当前目录内';
-  return null;
-}
-
 /** 快速单发统一入口：写 plan 头 + 账本 + 派发（白名单/自批/人工放行共用）。 */
 async function launchQuickRun(wsKey, node, extra = {}) {
   try {
@@ -3716,6 +3725,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.headers['x-quest-token'] !== QUEST_TOKEN) return json(401, { error: 'unauthorized' });
+    observeBridge(req.headers['x-quest-bridge-version']);
     const ws = u.searchParams.get('ws') || lastActiveWs || '';
     const wsKey = wsKeyOf(ws);
     let actor = req.headers['x-quest-codex-thread'];
@@ -3753,7 +3763,7 @@ const server = http.createServer(async (req, res) => {
       const body = req.method === 'POST' ? await readBody(req) : {};
       access = codexPolicy.check({
         ws: normalizeWs(u.searchParams.get('ws')), actor, op: u.pathname.slice(5), body,
-        state: () => buildState(wsKey), parsePlan, classify: codexCommandRisk,
+        state: () => buildState(wsKey), parsePlan,
         filePath: u.pathname === '/api/files' ? u.searchParams.get('path') : undefined,
       });
       if (access && u.pathname === '/api/spawn/codex' && body.sandbox === 'workspace-write' &&
@@ -3773,8 +3783,12 @@ const server = http.createServer(async (req, res) => {
     // 2026-11-30：MCP 桥的探活专用——只证明"进程活着、事件循环能应答、令牌对"，不做任何账本计算。
     // 此前桥拿 /api/status 当探活（限 1.5 秒），而大工作区的 status 要算几秒，于是每次工具调用
     // 都被自己的探活挡住，报"服务正忙"（DSH 那边的指令投不出去）。
+    if (req.method === 'POST' && u.pathname === '/api/version/check') {
+      await queryStable();
+      return json(200, versionInfo());
+    }
     if (req.method === 'GET' && u.pathname === '/api/ping') {
-      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDelegation: true, codexTeams: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
+      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDelegation: true, codexDeletionApproval: true, codexCompletedArchive: true, codexTeams: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
     }
     // 2026-12-02 诊断端点：某工作区的会话索引（只读会话目录）长什么样——排查"上报没送到 / 翻页没归档到"时先看这里
     if (req.method === 'GET' && u.pathname === '/api/session-index') {
@@ -3795,6 +3809,7 @@ const server = http.createServer(async (req, res) => {
       const receiptId = u.searchParams.get('receiptId');
       if (actor && actor !== threadId) deny('codex-identity-mismatch');
       if (!threadIdPattern.test(threadId)) return json(400, { error: 'invalid-thread' });
+      if (actor === threadId && receiptId) receipts.fetched(threadId, receiptId, u.searchParams.has('ws') ? wsKey : undefined);
       const items = receipts.list(threadId, receiptId, u.searchParams.has('ws') ? wsKey : undefined);
       const paths = new Map();
       for (const item of items) {
@@ -3968,7 +3983,6 @@ const server = http.createServer(async (req, res) => {
       }
       const parsed = parsePlan(body.markdown || '');
       if (parsed.errors.length) return json(400, { ok: false, errors: parsed.errors });
-      const approval = access?.consume();
       // 写入时预检（2026-09-22 用户内测提议）：command 里的 .py 脚本存在性 + py_compile，
       // **只警告不拦**——当天实测"plan 三个脚本都不存在，建好了却派不了"，写入时提醒比派发时
       // 才发现省一整轮。并行跑、总预算 ~20s（复用派发预检 preflight()，含车道判断）。
@@ -4015,8 +4029,12 @@ const server = http.createServer(async (req, res) => {
           });
         }
       }
-      access?.verify();
-      const archived = archivePlanIfNeeded(wsKey);   // 覆盖前先存档旧 plan（历史计划要能回看）
+      const approval = access?.consume();
+      const archived = archivePlanIfNeeded(wsKey, !!access);   // 覆盖前先存档旧 plan（历史计划要能回看）
+      if (actor) {
+        const unchecked = parsed.nodes.filter(n => n.command && !n.success);
+        if (unchecked.length) warnings.push('未写 success 的可执行节点：' + unchecked.map(n => n.id).slice(0, 6).join('、') + '。请确认默认判据足够，或补充可验证的成功标志。');
+      }
       // 2026-10-09 修（巡检全灭事故根因）：plan 头缺 workspace: 字段 ⇒ questWorkspacesList 不认
       // 这个工作区 ⇒ 自动收单/超期催单/dsh 视野全灭（spawn 僵尸 80 分钟无人收就是它）。
       // 写入前自动注入（能解析到工作区路径就补在标题行后；解析不到给警告）。
@@ -4194,7 +4212,7 @@ const server = http.createServer(async (req, res) => {
           }
         } catch (err) { log('Codex dashboard: ' + err.message); }
       }
-      return json(200, { workspaces: list });
+      return json(200, { workspaces: list, ...(u.searchParams.get('codex') === '1' ? { versions: versionInfo() } : {}) });
     }
     // ── quest_spawn：派一个真子对话（2026-09-22 L3）─────────────────────────
     // 给 AI "派子对话"的动词：建 DSH 会话 + 种子提示（身份/纪律/简报契约）。

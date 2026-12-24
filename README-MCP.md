@@ -1,5 +1,7 @@
 # quest-mcp —— AI 任务执行与治理层
 
+控制台 → **Quest 版本信息** 查看服务、最近 15 分钟上报的 MCP 桥和 GitHub 稳定版。手动检查只查询公开 Release，不发送工作区数据。旧桥或空闲桥可能显示未知。版本一致仅指上报值相同。确认各工作区空闲后，按原安装方式升级（npm 全局安装可用 `npm install -g dsh-quest-service@latest`，npx 固定版本需同步修改配置），重启服务并重连 MCP，调用一次 Quest 工具后刷新。
+
 **English:** An MCP server that gives any AI agent (Claude Code / Codex / Cursor / ZCode / …) a real task-execution lane: dependency-chained plans, success-criteria judging, receipts, crash-takeover, and a live dashboard. Long commands run as supervised processes — the agent delegates and gets receipts, instead of babysitting a terminal. The quest service auto-starts on first use; zero config, zero daemon to manage.
 
 给任何 MCP 客户端的 AI 一个**任务执行与治理层**：模型只管派单和收回执，命令在带判定/守护/重试的进程车道里跑。
@@ -36,7 +38,7 @@ node tools/install-codex.mjs
 
 ### 可选的 Codex 岗位治理
 
-默认关闭。首次批准 main 后按工作区启用，DSH 登记独立。支持 `codexDelegation` 的服务由主对话处理子岗位与施工请求，常规本地脚本免逐项确认。主对话换届和高风险请求仍由用户批准。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
+默认关闭。首次批准 main 后按工作区启用，DSH 登记独立。支持 `codexDeletionApproval` 时，用户确认主对话登记、换届和识别出的删除操作。主对话管理子岗位，登记后的施工和修复可直接单发。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
 
 ### 原线程回执（可选）
 
@@ -44,7 +46,18 @@ node tools/install-codex.mjs
 
 在 `quest_plan`、`quest_dispatch` 或 `quest_run` 传 `receipt: "queue"` 向原线程排队，传 `"resume"` 还会尝试恢复线程，可能触发模型调用。自动下游继承计划设置。同线程手动派发省略 receipt 时继承计划，显式 `"pull"` 可关闭本次投递。单独给一个节点开启回执只覆盖该节点及其修复重试。
 
-Quest 服务进程需要能运行支持 `codex queue` 的 CLI，并能访问原线程所在的 Codex 服务。可在 quest-config.json 顶层的 `codexReceipts` 对象设置 `executable` 为可执行文件绝对路径，或用 `remote` 指向已有的可信本机 App Server（仅 ws://127.0.0.1:端口）。默认合并 3 秒内同一工作区、线程和模式的事件。`enabled: false` 暂停投递。改配置后等任务结束再重启 Quest。
+Quest 服务进程需要能运行支持 `codex queue` 的 CLI，并能访问原线程所在的 Codex 服务。可在 quest-config.json 顶层的 `codexReceipts` 对象设置 `executable` 为可执行文件绝对路径，或用 `remote` 指向已有的可信本机 App Server（仅 ws://127.0.0.1:端口）。每个节点仍单独记账，只有通知会合并。工作区、原线程、投递模式和计划版本分别隔离。`enabled: false` 暂停投递。改配置后等任务结束再重启 Quest。
+
+默认通知节奏如下，配置项均位于 `codexReceipts` 中。
+
+- 计划中同一路由还有任务运行时先攒成功回执。最后一项结束后等 10 秒（`planQuietMs`），期间接续的自动评测和汇总也会并入。草稿和未派发节点不会阻塞通知。
+- Quick 单发从首条成功回执起合并 90 秒（`quickBatchMs`）。它与计划分开通知。
+- 失败、超时、冻结或等待人工派发等事件默认 3 秒内集中投递（`batchMs`），会带上本批已有的结果。旧配置显式设置了 `batchMs` 时，它也作为前两项未设置时的窗口。
+- 从每批第一条回执起最多等 30 分钟（`maxBatchMs`），超时先发阶段汇总。重启沿用原始时间。用批内任一 ID 查询 `quest_receipts` 可取回整批。
+
+可选的 `codexReceipts.autoStartDaemon: true` 仅用于本机 `resume`。用完整安装的 Codex CLI 可执行文件设置 `executable`，先通过 `codex app-server daemon start` 和 `codex app-server daemon version` 验证本地服务可用。桌面应用内置 CLI 可能缺少安装守护服务所需的包。此选项默认关闭。指定 remote 时不启动本机守护服务。启动失败仍尝试入队一次，已入队的消息不会自动重发。
+
+`queued` 只表示队列确认，`resume: requested` 只表示 CLI 没有报告唤醒失败。`resume: owner-active` 表示该线程已有写入者，CLI 未接管，消息保留在原队列，不保证线程会立刻执行。`fetchedAt` 表示原线程通过指定 receiptId 查询了回执，轮询列表不会设置这个字段。验收时必须在目标线程看到后续轮次和实际处理动作。若 `resume: failed`，查看 reason 和本地守护服务状态，避免重复派单。
 
 收到提醒后用 `quest_receipts({receiptId})` 查整批，省略 ID 返回当前线程最近 25 条。再用 `quest_wait` 核实 jobId、判定和修复状态。已运行的节点可查看 delivery。queued 仅表示入队，resume 为 failed 表示恢复失败。遇 uncertain 请先核对原线程，Quest 不会盲目重发。未收到提醒仍可按工作区和节点查询。运行 `node tests/codex-receipts.mjs` 可在隔离沙箱验证回执路由。
 
@@ -133,7 +146,7 @@ npx dsh-quest-service install
 | 工具 | 用途 |
 |---|---|
 | `quest_run` | 单发后台任务（命令+判据+超时+回执） |
-| `quest_plan` / `quest_dispatch` | 多节点计划（依赖链/条件分支/意图节点）与派发 |
+| `quest_plan` / `quest_dispatch` | 按目标写短流程，查状态后派发就绪链头。支持 codexCompletedArchive 的 Codex 主对话换计划时可自动归档 completed，运行中节点须保留 |
 | `quest_capabilities` | 查询桥和服务能力、客户端署名与回执方式 |
 | `quest_team` | Codex 主对话按需建组、分配人设、合并和封存，已登记成员可查询自己的组 |
 | `quest_codex_role` / `quest_codex_review` | 查询和申请 Codex 岗位、提交独立审核意见 |

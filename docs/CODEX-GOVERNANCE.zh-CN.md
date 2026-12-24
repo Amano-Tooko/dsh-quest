@@ -39,8 +39,8 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
 
 | 岗位 | 额外权限 |
 |---|---|
-| main | 直接安排日常计划、回填、单发与探针，审批子岗位和施工请求。派发自己已登记且内容未变的计划，按准确 jobId 取消自己的任务。可派独立 Codex 工人 |
-| worker、fixer | 向主对话申请具体单发命令，分别负责实现与修复 |
+| main | 直接安排日常计划、回填、单发与探针，审批子岗位。派发自己已登记且内容未变的计划，按准确 jobId 取消自己的任务。可派独立 Codex 工人 |
+| worker、fixer | 登记后可直接单发，分别负责实现与修复，删除交主对话申请 |
 | reviewer | 用 `quest_codex_review` 提交他人已结束且未修复中的任务意见。必须提供 node、jobId、opinion 和 evidence。可选 pass、changes、uncertain。意见留在账本中，`quest_wait` 返回最新意见，机器判定保持原样 |
 | researcher、main-assistant | 只读调研或汇总进度 |
 
@@ -48,12 +48,14 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
 
 服务和 MCP 桥都需支持分级授权，检查 `quest_capabilities` 的 `capabilities.codexDelegation` 以及 `quest_codex_role` 的参数列表。旧版 0.11.0 使用逐项审批。升级后已有主对话按新规则管理子岗位，未启用治理的工作区维持原流程。
 
-- **用户**确认主对话登记、换届和高风险请求。强制改写计划、接管其他来源的计划、内联代码、组合命令和未识别的程序等需要单独确认。涉及研究方向、重大预算、撤回论文结论或对外发布时，主对话还应主动向用户说明建议，这些语义依赖行为规则。
+- **用户**只确认主对话登记、换届和检测到的删除。以 `codexDeletionApproval` 为准，0.12.0 仍按旧规则审核命令。涉及研究方向、重大预算、撤回论文结论或对外发布时，主对话还应主动向用户说明建议，这些语义依赖行为规则。
 - **主对话**可直接提交工作目录内常规脚本，例如 `python simulate.py --case A`、`node test.js`。计划逐节点检查，回填后重新记录内容摘要。显式派发与 Quick 仍需 requestId。子对话交接用 `quest_spawn`，写入上限由服务配置决定，审核、调研、助理始终只读。
 - **常驻子对话**先调用 `quest_codex_role({ws,requestRole:"worker"})`。主对话用 `quest_status` 查看 pendingDelegations 数量，再用 `quest_codex_role({ws})` 查看 delegations。核对 actor、op 与 body 后传 `{ws,gateId,decision:"approve"}` 或 `{ws,gateId,decision:"reject"}`。撤销用 `{ws,revokeThread}`。门禁不会自动唤醒主对话，主对话需主动查询。
-- 施工或修复单发返回 `codex-delegation-pending` 时由主对话处理，批准只适用于该次请求，原线程用原参数重试。高风险子请求直接拒绝并提示交主对话评估。用户审批面板只显示需本人处理的申请，子申请单独计数。禁止跨端派工、自动修复和修改 DSH 登记。
+- 施工与修复按岗位授权直接单发。检测到删除时返回 `refer-risk-to-main`，由主对话向用户申请。旧服务返回 `codex-delegation-pending` 时仍交主对话办理。
+- 计划按节点 ID 比较。丢弃未完成节点需先处理 409 冲突，确认确实应移除后再带 force 提交。支持 `codexCompletedArchive` 时，主对话移出 completed 节点自动存档，存档失败保留旧计划。移出运行中节点即使 force 也拒绝。其他非 completed 节点强制移出触发用户审批，旧服务可能仍对已完成节点要求审批。单独使用 force、切换计划来源、Python 虚拟环境参数及普通内联命令不触发审批。禁止跨端派工、自动修复和修改 DSH 登记。
 - 收到 `codex-approval-pending` 后按上面的方法批准 gateId，再用原参数重试。申请从创建起有效 30 分钟。修改命令或判据须重新申请。同一 requestId 重试已受理操作时取回原回执。计划提交若丢失响应先查状态。
 - `quest_spawn` 显式指定 target=codex。role 默认为 worker，每次交接独立注入人设并记录工人线程，不自动授予常驻岗位。默认只读。仅 worker、fixer 可使用 workspace-write，还需服务配置允许写入。一次性审核工人的报告与登记审核员的签署意见分开。
+- 删除检测只识别命令文本中的常见删除操作和计划节点移除，无法判断脚本内部、间接调用或任意代码的实际效果。已批准的计划可以按原内容调度和重派。
 - 人设用于指导行为。门禁约束新版 Codex MCP 发往 Quest 的请求，依赖本机可信客户端和线程元数据。同一系统用户的终端、直接 HTTP、旧客户端、共享令牌和授权文件不提供强隔离。审批绑定请求参数，不能保证脚本内容不变或限制命令访问范围。需要强隔离时应另外限制系统账户、文件权限和凭据。
 
 ## 拒绝、撤销、回退

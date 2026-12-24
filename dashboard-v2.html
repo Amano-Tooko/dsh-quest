@@ -64,11 +64,11 @@
   .rm-hd b { font-size:13.5px; }
   .rm-wrap { overflow:auto; border:1px solid var(--line); border-radius:10px; background:#0b0e12; padding:10px; max-height:62vh; }
   .rm-canvas { position:relative; }
-  .rm-node { position:absolute; width:186px; height:44px; background:var(--card); border:1px solid var(--line);
+  .rm-node { position:absolute; width:238px; height:48px; background:var(--card); border:1px solid var(--line);
              border-radius:8px; padding:4px 8px; font-size:12px; overflow:hidden; cursor:pointer; }
   .rm-node:hover { border-color:var(--acc); }
-  .rm-node .rid { font-family:ui-monospace,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
-  .rm-node .rst { color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+  .rm-node .rid { font-family:ui-monospace,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
+  .rm-node .rst { color:var(--dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:220px; }
   .rm-node.done { border-color:#2b5c3f; } .rm-node.done .rst { color:var(--ok); }
   .rm-node.run { border-color:var(--run); animation:p 1s infinite alternate; } .rm-node.run .rst { color:#9dc6ff; }
   .rm-node.bad { border-color:#6d2f24; } .rm-node.bad .rst { color:var(--bad); }
@@ -76,7 +76,15 @@
   .rm-node.dim { opacity:.6; }
   .rm-node.frontier { border-color:var(--ok); box-shadow:0 0 0 2px rgba(63,185,111,.25); }
   .rm-check { position:absolute; right:5px; bottom:3px; color:var(--ok); font-size:12px; }
-  .rm-crest { position:absolute; left:5px; bottom:3px; color:var(--warn); font-size:11px; }
+  .rm-crest { color:var(--warn); margin-right:3px; }
+  .rm-node:has(.rm-time) .rid { padding-right:65px; }
+  .rm-node.done .rst { padding-right:12px; }
+  #workerList { max-height:240px; overflow:auto; }
+  #workerList .obj { flex-wrap:wrap; padding:6px 0; border-top:1px solid var(--line); }
+  #workerList .who { flex:1 1 260px; min-width:0; overflow-wrap:anywhere; }
+  #workerList .workerState { font-size:12px; }
+  #routeScope { max-width:260px; }
+  #planPick { max-width:100%; }
   .rm-rejudge { position:absolute; left:5px; top:3px; color:var(--acc); font-size:11px; }
   .rm-time { position:absolute; right:5px; top:3px; color:#5f6b7a; font-size:10px; }
   .rm-legend { color:var(--dim); font-size:11.5px; margin-top:7px; line-height:1.7; }
@@ -139,6 +147,13 @@
   #govTasks .item { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(100px,.5fr) minmax(0,1fr); gap:12px }
   @media(max-width:720px){ #governance .split,#govTasks .item {grid-template-columns:1fr} }
   #governance [hidden] { display:none !important }
+#versions{margin:10px 2%;padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:13px}
+#versions summary{cursor:pointer;font-weight:600}
+#versions .vrow{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;margin-top:10px}
+#versions b{margin-left:6px;font-family:monospace}
+#versions a{color:#87bbff}
+#versions button{cursor:pointer}
+#versions .mut{font-weight:400}
 </style>
 </head>
 <body>
@@ -164,6 +179,22 @@
   <button data-t="timeline">技术图谱</button>
   <button data-t="files">文件</button>
 </nav>
+<details id="versions">
+  <summary>Quest 版本信息　<span class="mut" id="vSummary"></span></summary>
+  <div class="vrow">
+    <span>后台服务<b id="vSvc">未知</b></span>
+    <span title="仅统计最近 15 分钟主动上报版本的桥，旧桥可能不会上报">MCP 桥（近 15 分钟）<b id="vBridge">未知</b></span>
+    <span>最新稳定版<b id="vStable">未检查</b></span>
+  </div>
+  <div class="vrow" aria-live="polite"><span id="vMatch"></span><span id="vJobs"></span></div>
+  <div class="vrow">
+    <a id="vNotes" href="https://github.com/Amano-Tooko/dsh-quest/releases/latest" target="_blank" rel="noopener noreferrer">查看更新内容 ↗</a>
+    <button class="act" id="vCheck">检查更新</button>
+    <button class="act" onclick="$('#vHelp').hidden=!$('#vHelp').hidden">升级说明</button>
+    <span class="mut" id="vTime" role="status"></span>
+  </div>
+  <p id="vHelp" hidden>请先确认所有工作区任务已结束。按原安装方式升级，固定版本的 npx 配置需手动更新版本号。重启 Quest 服务并重新连接 MCP 客户端，再调用一次 Quest 工具核对版本。检查更新只查询 GitHub，30 秒内复用结果，不会自动安装或重启。<a href="https://github.com/Amano-Tooko/dsh-quest/blob/main/README-MCP.md" target="_blank" rel="noopener noreferrer">安装文档 ↗</a></p>
+</details>
 
 <section id="governance">
   <div class="card">
@@ -215,6 +246,7 @@
   <!-- ②b 派出的子对话（quest_spawn，2026-09-22）：AI 派的真子对话在这里可见（硬约束①） -->
   <div class="card" id="spawnedCard" style="margin-top:10px;display:none">
     <div class="trk-hd"><b>派出的子对话</b><span class="mut" id="spawnedCount"></span></div>
+    <div id="workerList"></div>
     <div id="spawnedList"></div>
   </div>
 
@@ -225,6 +257,7 @@
       <b>计划路线</b>
       <span class="mut" id="rmCount"></span>
       <span style="flex:1"></span>
+      <select id="routeScope" aria-label="路线显示范围"></select>
       <select class="act" id="planPick" title="切换看哪条线：当下在走的 / 以前的短流程（历史只读，节点不会重跑）"></select>
       <button class="act" onclick="loadPlans().then(() => renderRoute(lastStatus))">重画</button>
     </div>
@@ -360,9 +393,10 @@
 
 <script>
 const $ = (s) => document.querySelector(s);
-// 远程访问（反代/隧道/端口转发）首屏连接常要十几秒甚至更久；不能按 hostname 猜"本地/远程"
-// （经 localhost 隧道或转发访问时 hostname 仍是 127.0.0.1 / localhost，之前只给 12s 看门狗 → 误报超时）。
+// 远程访问（反代/隧道/端口转发）首屏连接常要十几秒甚至更久。不能按 hostname 猜"本地/远程"：
+// 经 localhost 隧道或转发访问时 hostname 仍是 127.0.0.1 / localhost，之前只给 12s 看门狗 → 误报超时。
 // 统一给足时间：请求 60s、首屏看门狗 65s。
+const IS_REMOTE = /^https?:$/.test(location.protocol) && !['127.0.0.1', 'localhost', '::1', '[::1]'].includes(location.hostname); // 仅用于错误提示文案
 const API_TIMEOUT_MS = 60000;
 const BOOT_WATCHDOG_MS = 65000;
 let TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('questTok') || '';
@@ -389,7 +423,7 @@ async function api(path, opt) {
   try {
     r = await fetch(path, { ...(opt || {}), signal: ac.signal, headers: { 'x-quest-token': TOKEN, ...((opt && opt.headers) || {}) } });
   } catch (e) {
-    const why = (e && e.name === 'AbortError') ? (Math.round(API_TIMEOUT_MS / 1000) + ' 秒无响应') : `请求失败（${e && e.message}）`;
+    const why = (e && e.name === 'AbortError') ? `${Math.round(API_TIMEOUT_MS / 1000)} 秒无响应` : `请求失败（${e && e.message}）`;
     throw new Error(`${why} · ${path}${/^http/.test(location.protocol) && location.hostname !== '127.0.0.1' ? '（远程访问请确认地址里带 ?token=… 且 relay/quest 在跑）' : ''}`);
   } finally {
     clearTimeout(timer);
@@ -410,8 +444,9 @@ let toastT = null;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = 'none', 2600); }
 
 let curWs = '';
+const codexRoleLabels = {main:'主对话',worker:'施工',reviewer:'审核',fixer:'修复',researcher:'调研','main-assistant':'主助理'};
 const governanceUI = (function(){
-  const roles = {main:'主对话',worker:'施工',reviewer:'审核',fixer:'修复',researcher:'调研','main-assistant':'主助理'};
+  const roles = codexRoleLabels;
   const ops = {role:'岗位登记',plan:'写入计划',specify:'回填命令',run:'单发命令',dispatch:'派发节点',probe:'诊断探针',cancel:'取消自己的任务','spawn/codex':'派发工人','codex/review':'独立审核'};
   const labels = {approve:'批准',reject:'拒绝',revoke:'撤销岗位',disable:'关闭治理'};
   const opinions = {pass:'通过',changes:'要求修改',uncertain:'待核实'};
@@ -492,7 +527,7 @@ const governanceUI = (function(){
         ${Object.entries(t.members).map(([id,m])=>hint([roles[m.role]||m.role,m.persona,id].filter(Boolean).join(' · '))).join('')}</div>`).join('')+
       (s.enabled&&s.unlocked?`<div class="item">${button('disable','','danger')}${hint('清空本工作区 Codex 岗位和有效审批，恢复兼容模式。')}</div>`:'');
     $('#govDsh').innerHTML=row('主对话',s.dsh.main)+Object.entries(s.dsh.roles).map(([r,v])=>row(r,v.holder||v)).join('')+hint('此处仅展示，DSH 的登记与收尾方式保持不变。');
-    $('#govRights').innerHTML=hint(s.pendingDelegations===undefined?'当前服务需要逐项审批。':'你确认主对话和高风险操作。主对话管理子岗位、审批施工与修复命令，可直接派发日常任务。审核员只能读和提交意见。')+
+    $('#govRights').innerHTML=hint(s.pendingDelegations===undefined?'当前服务需要逐项审批。':'你确认主对话登记、换届和检测到的删除操作。主对话管理子岗位，施工与修复可直接单发。审核员只能读和提交意见。')+
       Object.entries(s.personas).map(([r,p])=>`<div class="item"><b>${esc(roles[r])}</b> · ${esc(r)}${hint(p)}${s.rights[r].map(op=>tag(ops[op]||op)).join(' ')||tag('只读')}</div>`).join('');
   }
   async function update(action,id){
@@ -546,8 +581,38 @@ document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   if (b.dataset.t === 'timeline') loadTechRadar(false);
 });
 
+function showVersions(v) {
+  if (!v) { $('#vSummary').textContent='服务未提供版本信息，请核对后台版本'; return; }
+  const same=v.bridges.length===1 && v.bridges[0]===v.service;
+  $('#vSvc').textContent='v'+v.service;
+  $('#vBridge').textContent=v.bridges.map(x=>'v'+x).join(' / ') || '未知';
+  $('#vStable').textContent=v.stable?'v'+v.stable+(v.failed?'（缓存）':''):(v.failed?'未知':'未检查');
+  $('#vSummary').textContent='v'+v.service+(v.newer?' · 可升级至 v'+v.stable:'')+(v.bridges.length&&!same?' · 版本有差异':'');
+  $('#vMatch').textContent='● '+(same?'已上报组件版本一致':v.bridges.length?'组件版本不同，请核对兼容性':'桥尚未上报，兼容性未知');
+  $('#vNotes').href='https://github.com/Amano-Tooko/dsh-quest/releases/'+(v.stable?'tag/v'+encodeURIComponent(v.stable):'latest');
+  $('#vTime').textContent=(v.failed?'检查失败，请稍后重试　':'')+(v.checkedAt?'上次成功检查 '+new Date(v.checkedAt).toLocaleString():'');
+}
+function showVersionData(d) {
+  showVersions(d.versions);
+  $('#vJobs').textContent='● 全部工作区运行中 '+d.workspaces.reduce((n,w)=>n+(w.running||0),0)+' 个任务';
+}
+async function refreshVersions() {
+  if (!$('#versions').open || document.hidden) return;
+  try { showVersionData(await api('/api/workspaces?codex=1')); }
+  catch { $('#vJobs').textContent='运行数未知，请刷新'; $('#vMatch').textContent='服务状态未刷新'; }
+}
+$('#versions').ontoggle=refreshVersions;
+setInterval(refreshVersions,60000);
+$('#vCheck').onclick=async function() {
+  this.disabled=true;
+  $('#vTime').textContent='正在检查…';
+  try { showVersions(await post('/api/version/check')); }
+  catch { $('#vTime').textContent='检查失败，请确认服务版本和连接'; }
+  finally { this.disabled=false; }
+};
 async function loadWs() {
   const d = await api('/api/workspaces?codex=1');
+  showVersionData(d);
   const sel = $('#ws'); sel.innerHTML = '';
   for (const w of d.workspaces) {
     const o = document.createElement('option');
@@ -588,7 +653,7 @@ async function loadWs() {
       note = `地址里没带 ?ws=，这是按"最近有活动"替你挑的（${sel.value}）——左上角下拉可换；已写进地址，刷新/收藏都会保持`;
     }
   }
-  if (curWs !== sel.value) governanceUI.reset();
+  if (curWs !== sel.value) { governanceUI.reset(); routeChoice = pickedPlan = ''; }
   curWs = sel.value;
   governanceUI.update();
   // 把这次的工作区写回地址：控制台不跟着 DSH 对话走（它只知道地址/记忆），写回地址后就不用每次猜
@@ -602,7 +667,7 @@ async function loadWs() {
   if (note) console.warn('[quest]', note);
   try { localStorage.setItem('questWs', curWs); } catch {}   // 记住这次用的，下次没带 ?ws= 就回到它
   sel.onchange = () => {
-    curWs = sel.value; pickedPlan = '';
+    curWs = sel.value; pickedPlan = ''; routeChoice = '';
     governanceUI.reset(); governanceUI.tasks(null); governanceUI.update();
     try { localStorage.setItem('questWs', curWs); } catch {}
     try { const u = new URL(location.href); u.searchParams.set('ws', curWs); history.replaceState(null, '', u.toString()); } catch {}
@@ -617,10 +682,13 @@ let nodesCache = [];
 let pickedPlan = '';
 let plansCache = [];
 async function loadPlans() {
+  const selected = curWs;
   try {
     const d = await api('/api/plans?ws=' + encodeURIComponent(curWs));
+    if (selected !== curWs) return;
     plansCache = d.plans || [];
   } catch (e) {
+    if (selected !== curWs) return;
     // 旧版服务端还没有 /api/plans（下一次重启前）：用当前状态页自己拼一条"刚结束的这条"，
     // 至少保证最近那条线还能从下拉调出来看（节点与依赖都在 /api/status 里）。
     const inPlan = (lastStatus?.plan?.nodes || []).filter((n) => n.inPlan);
@@ -635,15 +703,15 @@ async function loadPlans() {
   const sel = $('#planPick');
   if (!sel) return;
   const curP = plansCache.find((p) => p.current);
-  const opts = [`<option value="">当下${curP ? (curP.live ? '：' + (curP.title || '').slice(0, 22) : '：无在走的 plan') : '：没有 plan'}</option>`];
+  const opts = [`<option value="">当下${curP ? (curP.live ? '：' + esc((curP.title || '').slice(0, 22)) : '：无在走的 plan') : '：没有 plan'}</option>`];
   const label = (p) => {
     const t = new Date(p.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
     const cc = p.counts || {};
     return `${t} · ${(p.title || '（无标题）').slice(0, 26)} · ✔${cc.completed || 0}${(cc.failed || 0) ? ' ✖' + cc.failed : ''}${cc.frozen ? ' 🔒' + cc.frozen : ''}`;
   };
   // 当前这条**已经结束**的也要能调出来（它就是"上一次的短流程"）——否则它会无处可看
-  if (curP && !curP.live) opts.push(`<option value="${esc(curP.file)}">刚结束 · ${label(curP)}</option>`);
-  for (const p of plansCache.filter((x) => !x.current)) opts.push(`<option value="${esc(p.file)}">${label(p)}</option>`);
+  if (curP && !curP.live) opts.push(`<option value="${esc(curP.file)}">刚结束 · ${esc(label(curP))}</option>`);
+  for (const p of plansCache.filter((x) => !x.current)) opts.push(`<option value="${esc(p.file)}">${esc(label(p))}</option>`);
   sel.innerHTML = opts.join('');
   if (pickedPlan && !plansCache.some((p) => p.file === pickedPlan)) pickedPlan = '';   // 存档被清掉就回当下
   sel.value = pickedPlan;
@@ -656,8 +724,7 @@ async function loadTasks() {
     return;
   }
   const selected = curWs;
-  const peek = $('#ws').selectedOptions[0]?.dataset.pending ? '&peek=1' : '';
-  const d = await api('/api/status?ws=' + encodeURIComponent(selected) + peek);
+  const d = await api('/api/status?ws=' + encodeURIComponent(selected) + '&peek=1');
   if (curWs !== selected) return;
   governanceUI.tasks(d);
   $('#ver').textContent = d.questVersion || '';
@@ -672,6 +739,7 @@ async function loadTasks() {
   nodesCache = d.plan?.nodes || [];
   lastStatus = d;
   await loadPlans();          // 先拿到"计划"下拉的选项，再画图（切工作区也走这条路）
+  if (curWs !== selected || lastStatus !== d) return;
   renderTracker(d);
   renderRunning(d);
   renderSpawned(d);
@@ -705,7 +773,7 @@ let lastStatus = null;
 
 const TRK_ICON = { completed:'✔', failed:'✖', timeout:'⏱', cancelled:'⛔', frozen:'🔒', skipped:'⏭', ready:'⏸', running:'▶', pending:'○' };
 const TRK_CLS  = { completed:'done', failed:'bad', timeout:'bad', cancelled:'bad', frozen:'bad', skipped:'warn', ready:'warn', running:'run', pending:'' };
-const TRK_TXT  = { completed:'完成', failed:'失败', timeout:'超时', cancelled:'已终止', frozen:'冻结(等人工)', skipped:'跳过(when 不成立)', ready:'就绪(等人工派发)', running:'运行中', pending:'待办' };
+const TRK_TXT  = { draft:'草稿', completed:'完成', failed:'失败', timeout:'超时', cancelled:'已终止', frozen:'冻结(等人工)', skipped:'跳过(when 不成立)', ready:'就绪(等人工派发)', running:'运行中', pending:'待办' };
 /** 工作区级状态：这是"看不见子对话在干嘛"的正解——它在改代码 / 在跑会话 / 真收敛，都写在这。 */
 function trkStateText(line) {
   if (!line) return { t: '（没有状态信息）', cls: '' };
@@ -791,11 +859,38 @@ function renderSpawned(d) {
   const list = d.spawned || [];
   const card = $("#spawnedCard");
   if (!card) return;
-  if (!list.length) { card.style.display = "none"; return; }
+  const workers = (d.plan?.nodes || []).filter(n => n.codexWorker)
+    .sort((a,b) => Number(b.status==='running') - Number(a.status==='running') || nodeAt(b)-nodeAt(a));
+  if (!list.length && !workers.length) { card.style.display = "none"; return; }
   card.style.display = "";
   const open = list.filter((s) => s.status === "running" || s.status === "overdue");
   const done = list.filter((s) => s.status === "reported");
-  if ($("#spawnedCount")) $("#spawnedCount").textContent = open.length ? `${open.length} 个在推进` : "（都已交简报）";
+  const running = workers.filter(n => n.status === 'running').length;
+  const failed = workers.filter(n => ['failed','timeout'].includes(n.status)).length;
+  $('#spawnedCount').textContent = [
+    workers.length ? `Codex · ${running} 运行中 · ${failed} 失败 · 共 ${workers.length} 次` : '',
+    list.length ? `DSH · ${open.length} 未收尾 · 最近 ${list.length} 次` : ''
+  ].filter(Boolean).join('　');
+  const workerList = $('#workerList');
+  const html = workers.map(n => {
+    const w = n.codexWorker;
+    const fail = ['failed','timeout'].includes(n.status);
+    const label = n.status==='completed' ? '已交简报' : (TRK_TXT[n.status] || n.status);
+    const detail = !fail ? '' : ({'cli-not-found':'未找到 CLI','cli-exit':'CLI 异常退出'}[n.judgeDetail] || n.judgeDetail || n.detail || '');
+    const thread = w.threadId || (n.status==='running' ? '等待线程 ID' : '未取得线程 ID');
+    const date = n.startedAt ? new Date(n.startedAt).toLocaleString('zh-CN',{hour12:false}) : '';
+    return `<div class="obj">
+      <div class="who"><b>Codex · ${esc(codexRoleLabels[w.role]||w.role||'工人')}</b>　${esc(w.title||n.id)}
+        <div class="mut">${esc(date)} · ${esc(thread)}</div>
+        <div class="mut">派发 · ${esc(n.by||'未知')}</div></div>
+      <span class="workerState" style="color:var(${fail?'--bad':n.status==='running'?'--run':'--dim'})">${esc([label,detail].filter(Boolean).join(' · '))}</span>
+      <button class="act" data-worker="${esc(n.id)}">${n.status==='completed'?'查看简报':'日志'}</button></div>`;
+  }).join('');
+  if (workerList.rendered !== html) {
+    workerList.innerHTML = html;
+    workerList.rendered = html;
+    workerList.onclick = e => { if (e.target.dataset.worker) openLog(e.target.dataset.worker); };
+  }
   const row = (s) => {
     const icon = s.status === "overdue" ? "⏰" : s.status === "reported" ? "✅" : "▶";
     const stat = s.status === "overdue" ? "超期未交简报" : s.status === "reported" ? `已交简报${s.reportedAt ? " · " + new Date(s.reportedAt).toLocaleTimeString("zh-CN", { hour12: false }).slice(0, 5) : ""}` : "推进中";
@@ -803,10 +898,10 @@ function renderSpawned(d) {
     return `<div class="obj run">
       <span class="oi">${icon}</span>
       <span class="oid mono" title="${esc(s.spawnId)}">${esc(s.title || s.spawnId)}</span>
-      <span class="ostat">${stat}${age != null ? " · 派出 " + age + " 分钟前" : ""}${s.by ? " · 派发 " + esc(String(s.by).slice(8, 16)) + "…" : ""}</span>
+      <span class="ostat">DSH · ${stat}${age != null ? " · 派出 " + age + " 分钟前" : ""}${s.by ? " · 派发 " + esc(String(s.by).slice(8, 16)) + "…" : ""}</span>
     </div>`;
   };
-  $("#spawnedList").innerHTML = open.map(row).join("") + (done.length ? `<div class="mut" style="margin-top:6px">已交简报：${done.slice(0, 5).map((s) => esc(s.title)).join("、")}${done.length > 5 ? " 等" + done.length + " 个" : ""}</div>` : "");
+  $("#spawnedList").innerHTML = open.map(row).join("") + (done.length ? `<div class="mut" style="margin-top:6px">DSH 已交简报：${done.slice(0, 5).map((s) => esc(s.title)).join("、")}${done.length > 5 ? " 等" + done.length + " 个" : ""}</div>` : "");
 }
 
 // ── 计划路线（横排 DAG；BTWQuests 式：依赖箭头 + 完成绿勾 + 可派发绿框 + 人工门金星）──
@@ -815,17 +910,77 @@ function renderSpawned(d) {
 //   · 画布只画**当下正在走的那条线**（还有未终结节点）；当下没有在走的线 ⇒ 画布空白；
 //   · 以前那些线用顶部「计划」下拉调出（历史视图，可随时切回「当下」）；
 //   · 快速单发（AI 用 quest_run 派的）从来不上画布——看上方「正在跑」与下方明细。
+// Group only by actual dependency edges. IDs, timestamps and names carry no grouping semantics.
+function routeGroups(nodes) {
+  const adj = new Map(nodes.map(n => [n.id, []]));
+  for (const n of nodes) for (const dep of n.after || []) {
+    if (!adj.has(dep)) continue;
+    adj.get(dep).push(n.id);
+    adj.get(n.id).push(dep);
+  }
+  const seen = new Map(), groups = [];
+  for (const node of nodes) {
+    if (!seen.has(node.id)) {
+      const group = [], stack = [node.id];
+      groups.push(group);
+      while (stack.length) {
+        const id = stack.pop();
+        if (seen.has(id)) continue;
+        seen.set(id, group);
+        for (const next of adj.get(id)) stack.push(next);
+      }
+    }
+    seen.get(node.id).push(node);
+  }
+  return groups;
+}
+const terminalRoute = n => ['completed','failed','frozen','cancelled','skipped','timeout'].includes(n.status);
+function focusRoute(groups) {
+  const running = groups.filter(g => g.some(n => n.status === 'running'));
+  if (running.length) return running.flat();
+  return groups.filter(g => g.some(n => !terminalRoute(n))).flat();
+}
+let routeChoice = '';
+function routeSelection(nodes, history) {
+  const sel = $('#routeScope');
+  sel.hidden = history || !nodes.length;
+  if (history || !nodes.length) return nodes;
+  const groups = routeGroups(nodes);
+  const focus = focusRoute(groups);
+  // Keep all running branches visible by default. A stale draft may be unrelated
+  // to the last run, so also offer the most recently active connected component.
+  const activity = g => g.reduce((t, n) => Math.max(t, nodeAt(n) || 0), 0);
+  const ordered = groups.map(g => ({g, at: activity(g)})).sort((a,b) => b.at - a.at);
+  const recent = ordered[0]?.at ? ordered[0].g : null;
+  const items = [['', `自动聚焦 · ${focus.length} 节点`]];
+  if (recent) items.push(['recent', `最近活动分支 · ${recent.length} 节点`]);
+  items.push(['all', `完整计划 · ${nodes.length} 节点`]);
+  const byKey = new Map();
+  if (recent) byKey.set('recent', recent);
+  for (const {g} of ordered) {
+    const key = 'branch:' + g.map(n=>n.id).sort()[0];
+    const anchor = g.find(n => !(n.after || []).length) || g[0];
+    byKey.set(key,g);
+    const state = g.some(n=>n.status==='running') ? '运行中' : g.every(terminalRoute) ? '已结束' : '未完成';
+    items.push([key,`${state} · ${anchor.id} · ${g.length} 节点`]);
+  }
+  if (routeChoice !== 'all' && !byKey.has(routeChoice)) routeChoice = '';
+  const options = items.map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  if (sel.rendered !== options) { sel.innerHTML = options; sel.rendered = options; }
+  sel.value = routeChoice;
+  sel.onchange = () => { routeChoice = sel.value; renderRoute(lastStatus); };
+  return routeChoice === 'all' ? nodes : byKey.get(routeChoice) || focus;
+}
 function renderRoute(d) {
   if (!d) return;
   const all = d.plan?.nodes || [];
-  const TERM = ['completed', 'failed', 'frozen', 'cancelled', 'skipped', 'timeout'];
   const cur = all.filter((n) => n.inPlan);
-  const curLive = cur.some((n) => !TERM.includes(n.status));
+  const curLive = cur.some(n => !terminalRoute(n));
   const picked = pickedPlan ? (plansCache.find((p) => p.file === pickedPlan) || null) : null;
-  const plan = picked ? picked.nodes : (curLive ? cur : []);
+  const plan = routeSelection(picked ? picked.nodes : (curLive ? cur : []), !!picked);
   const isHistory = !!picked;
-  const byId = new Map(all.map((n) => [n.id, n]));
-  const nb = (id) => (plan.find((x) => x.id === id) || byId.get(id) || null);   // 当下的在图里/历史视图都要能查到
+  const byId = new Map(plan.map((n) => [n.id, n]));
+  const nb = (id) => byId.get(id);   // 当下的在图里/历史视图都要能查到
   const line = d.line || {};
   const c = {};
   for (const n of plan) c[n.status] = (c[n.status] ?? 0) + 1;
@@ -841,7 +996,10 @@ function renderRoute(d) {
   const serverHasPlanMeta = all.length > 0 && ('inPlan' in (all[0] || {}));
   const lastPlanAct = plan.length ? Math.max(0, ...plan.map((n) => nodeAt(n))) : 0;   // 这份 plan 最近一次动作
   const closedAt = d.plan?.closedAt ? Date.parse(d.plan.closedAt) : 0;
-  const agoOf = (ms) => (ms ? (Date.now() - ms >= 3600000 ? `${Math.round((Date.now() - ms) / 3600000)} 小时` : '刚刚') + '前' : '时间未知');
+  const agoOf = ms => {
+    const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+    return minutes < 1 ? '刚刚' : minutes < 60 ? minutes + ' 分钟前' : Math.floor(minutes / 60) + ' 小时前';
+  };
   const hist = plansCache.filter((p) => !p.current);
   const curBad = (cur.reduce((a, n) => { a[n.status] = (a[n.status] || 0) + 1; return a; }, {}));
   if ($('#rmWhy')) {
@@ -857,9 +1015,13 @@ function renderRoute(d) {
         + (quickRunning.length ? `（此刻 ${quickRunning.length} 个在跑，见上方「正在跑」）` : '')
         + (plansCache.length ? `；要回看它或更早的短流程，用顶部「计划」下拉选（可调出 ${plansCache.length} 条）。` : '。');
     } else {
-      $('#rmWhy').textContent = `画布只放 plan.md 声明的 ${plan.length} 个节点`
-        + (quick.length ? `；${quick.length} 个快速单发不进画布——正在跑的看上方「正在跑」，全量看下方明细` + (quickRunning.length ? `（此刻 ${quickRunning.length} 个在跑）` : '') : '')
-        + (lastPlanAct ? `。这份 plan 最近一次动作是 ${agoOf(lastPlanAct)}` : '')
+      const hidden = cur.filter(n => !byId.has(n.id));
+      const pending = hidden.filter(n => !terminalRoute(n)).length;
+      const errors = hidden.filter(n => ['failed','timeout','frozen','cancelled'].includes(n.status)).length;
+      $('#rmWhy').textContent = `当前显示 ${plan.length} / ${cur.length} 个节点`
+        + (hidden.length ? `，其余 ${hidden.length} 个已折叠（未结束 ${pending} · 异常 ${errors}）。选择「完整计划」查看全部分支` : '')
+        + (cur.length >= 50 && curBad.completed >= cur.length * 0.7 ? `。当前计划仍列有 ${curBad.completed} 个已完成节点。独立新一轮请另写短计划，旧版会存档` : '')
+        + (lastPlanAct ? `。所示节点最近一次动作是 ${agoOf(lastPlanAct)}` : '')
         + (closedAt ? `。🔒 本线已收线（${new Date(closedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}）：未派发的节点已冻结，不会再被自动派出去` : '');
     }
     if (!serverHasPlanMeta && !isHistory) $('#rmWhy').textContent = '⚠️ 当前 quest 服务是旧版（/api/status 还没有 inPlan/after 字段）——重启 quest 后路线图就能读到 plan 的依赖关系了';
@@ -867,11 +1029,17 @@ function renderRoute(d) {
   const canvas = $('#rmCanvas');
   if (!canvas) return;
   const wrap = canvas.parentElement;
+  const viewKey = JSON.stringify([curWs,pickedPlan,routeChoice,plan.map(n=>n.id).sort()]);
+  if (canvas.viewKey !== viewKey) {
+    wrap.scrollLeft = wrap.scrollTop = 0;
+    canvas.viewKey = viewKey;
+  }
   const showMap = plan.length > 0;
   if ($('#rmLegend')) $('#rmLegend').style.display = showMap ? '' : 'none';
   if (wrap) wrap.style.display = showMap ? '' : 'none';
   if ($('#rmDone')) $('#rmDone').style.display = showMap ? 'none' : '';
   if (!showMap) {
+    canvas.replaceChildren();
     // 空白态：不画任何东西（这是"当下没有在走的线"的正常样子），只留一句怎么调出历史
     if ($('#rmDone')) $('#rmDone').innerHTML = `<div class="rm-donebar mut">画布空白 = 当下没有在走的 plan（快速单发不进画布）。`
       + (plansCache.length ? `要回看刚结束/更早的线：用顶部「<b>计划</b>」下拉选（${plansCache.length} 条，只读回看）。` : `等 AI 写下一份 plan.md，这里就会出现它的路线图。`)
@@ -892,7 +1060,7 @@ function renderRoute(d) {
   const cols = new Map();
   for (const n of plan) { const dp = depth.get(n.id) || 0; if (!cols.has(dp)) cols.set(dp, []); cols.get(dp).push(n); }
 
-  const NW = 186, NH = 44, GX = 68, GY = 16, PAD = 10, LANE = 16;
+  const NW = 238, NH = 48, GX = 68, GY = 16, PAD = 10, LANE = 16;
   // 同列行序：按"父节点所在行的重心"排（Sugiyama 第二步，减少交叉）。跑两遍足够这个规模。
   for (let pass = 0; pass < 2; pass++) {
     const rowOf = new Map();
@@ -956,12 +1124,11 @@ function renderRoute(d) {
     if (n.metrics?.loss_last != null) bits.push(`loss ${n.metrics.loss_last}`);
     if (n.shell === 'wsl') bits.push('wsl');
     return `<div class="rm-node ${cls}" style="left:${p.x}px;top:${p.y}px" title="${esc(n.id)}&#10;${esc((n.after || []).join(', ') || '（链头）')}&#10;${esc(n.success || '')}" onclick="openLog('${esc(n.id)}')">
-      <div class="rid">${TRK_ICON[n.status] || '·'} ${esc(n.id)}</div>
+      <div class="rid">${n.manual ? '<span class="rm-crest" title="人工门">★</span>' : ''}${TRK_ICON[n.status] || '·'} ${esc(n.id)}</div>
       <div class="rst">${esc(TRK_TXT[n.status] || n.status)}${bits.length ? ' · ' + esc(bits.join(' · ')) : ''}</div>
       ${n.status === 'completed' ? '<span class="rm-check">✔</span>' : ''}
       ${n.rejudgedAt || wasRejudged(n) ? `<span class="rm-rejudge" title="这条判定被重新核过（${rejudgeAt(n) ? new Date(rejudgeAt(n)).toLocaleString('zh-CN', { hour12: false }) : '时间未知'}）：判定器或扫描路径修好后用它纠正旧账，节点本身没有重跑；框里显示的时间是它跑完的时刻。">↻</span>` : ''}
       ${nodeAt(n) ? `<span class="rm-time" title="${n.rejudgedAt ? '跑完时刻（↻ 是重判时刻）' : '跑完时刻'}">${new Date(nodeAt(n)).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\//g, '-')}</span>` : ''}
-      ${n.manual ? '<span class="rm-crest" title="人工门：上游完成后停下等确认">★</span>' : ''}
     </div>`;
   }).join('');
   // 画布只放 plan 声明的节点（2026-09-14 按用户要求定稿）：快速单发不进画布——
@@ -1366,7 +1533,8 @@ function bootFailed(e) {
   const m = $('#wsmeta'); if (m) m.textContent = '⚠️ ' + msg;
   toast('加载失败：' + msg);
 }
-// 首屏看门狗：连异常都没有的"纯挂住"（网络停在中途）也要说话，而不是永远"读取中…"；统一 65s 兜底，不按 hostname 区分。
+// 首屏看门狗：连异常都没有的"纯挂住"（网络停在中途）也要说话，而不是永远"读取中…"
+// 远程访问（反代/隧道/端口转发）连接常要十几秒甚至更久——统一 65s 兜底，不再按 hostname 区分。
 setTimeout(() => {
   if (lastStatus) return;
   const t = $('#trkState');
