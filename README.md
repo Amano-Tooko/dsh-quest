@@ -77,7 +77,7 @@ Windows 11 用户可以直接点托盘图标，查看进度、处理提醒或切
 
 <p align="center"><img src="assets/tray-light.png" width="38%" alt="Quest Tray · light"> &nbsp; <img src="assets/tray-dark.png" width="38%" alt="Quest Tray · dark"></p>
 
-[Windows x64 ZIP](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [安装与卸载](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
+[Windows x64 ZIP · v0.13.0](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [安装与卸载](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
 
 <a id="examples"></a>
 
@@ -98,7 +98,7 @@ Windows 11 用户可以直接点托盘图标，查看进度、处理提醒或切
 
 | 客户端 | 安装方式 |
 | --- | --- |
-| **DeepSeek Harness (DSH)** | 运行 `npx dsh-quest-service install`，按[浏览器向导](assets/installer.png)选择组件。也可[手动安装](docs/GUIDE.md#manual-setup)。 |
+| **DeepSeek Harness (DSH)** | 运行 `npx dsh-quest-service install`，按[浏览器向导](docs/INSTALLER.md)选择组件。也可[手动安装](docs/GUIDE.md#manual-setup)。 |
 | **Codex** | 用下方脚本安装工作流插件、Skill 和 MCP 服务。 |
 | 其他 MCP 客户端 | 按 [MCP 指南](README-MCP.md) 配置 `mcpServers`。 |
 

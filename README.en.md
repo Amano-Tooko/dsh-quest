@@ -73,7 +73,7 @@ On Windows 11, click the tray icon to check progress, switch workspaces or see w
 
 <p align="center"><img src="assets/tray-light.png" width="38%" alt="Quest Tray · light"> &nbsp; <img src="assets/tray-dark.png" width="38%" alt="Quest Tray · dark"></p>
 
-[Windows x64 ZIP](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [Install and uninstall](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
+[Windows x64 ZIP · v0.13.0](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [Install and uninstall](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
 
 <a id="examples"></a>
 
@@ -94,7 +94,7 @@ Use Node.js 20 or later and npm. Choose one setup path.
 
 | Client | Setup |
 | --- | --- |
-| **DeepSeek Harness (DSH)** | Run `npx dsh-quest-service install` and select components in the [browser wizard](assets/installer.png). [Manual setup](#manual-setup-from-source). |
+| **DeepSeek Harness (DSH)** | Run `npx dsh-quest-service install` and select components in the [browser wizard](docs/INSTALLER.md#english). [Manual setup](#manual-setup-from-source). |
 | **Codex** | Use the script below to install the workflow plugin, Skill and MCP server. |
 | Other MCP clients | Configure `mcpServers` using the [MCP guide](README-MCP.md). |
 

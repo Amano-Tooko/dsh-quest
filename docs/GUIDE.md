@@ -4,14 +4,14 @@
 
 ## 生态模块 / Ecosystem
 
-可选生态模块（独立仓库，按需安装，向导里可勾选）：
+可选生态模块（独立仓库，按需安装，[向导与客户端配置](INSTALLER.md)）：
 
 | 模块 | 功能 | 仓库 |
 |---|---|---|
 | paper-fetch-mcp | 论文全文 PDF（OA 优先+订阅机构路由+全文 txt） | [Amano-Tooko/paper-fetch-mcp](https://github.com/Amano-Tooko/paper-fetch-mcp) |
-| cae-lanes | CAE 仿真辅助（网格/TikZ 流程图/Abaqus-Comsol 接口/3D 结果在线查看） | [Amano-Tooko/cae-lanes](https://github.com/Amano-Tooko/cae-lanes) |
+| cae-lanes | 参数化建模、网格、CalculiX 求解、收敛与独立数值验收 | [Amano-Tooko/cae-lanes](https://github.com/Amano-Tooko/cae-lanes) |
 | mcp-libre | docx↔pdf 文档转换（公式感知路由保真） | [Amano-Tooko/mcp-libre](https://github.com/Amano-Tooko/mcp-libre) |
-| qq-bridge-work | QQ 桥工作版（群→工作区映射/审批推送/晨报） | [Amano-Tooko/qq-bridge-work](https://github.com/Amano-Tooko/qq-bridge-work) |
+| qq-bridge-work | 已有 DSH 部署的群路由、审批与通知 | [Amano-Tooko/qq-bridge-work](https://github.com/Amano-Tooko/qq-bridge-work) |
 
 ### MCP 目录 / MCP Directory
 

@@ -95,7 +95,7 @@ Codex 客户端省略 target 或指定 dsh 都会拒绝派发，避免简报误�
 npx dsh-quest-service install
 ```
 
-浏览器自动打开组件选择页：勾选 quest 核心 + 按需勾选生态模块（论文下载/CAE 工具/文档转换/QQ 全家桶），点安装——GitHub 走三路镜像加速，Python 依赖走清华源，实时日志可看。装完按完成页话术发给你的 AI 收尾注册。
+勾选需要的组件，完成后在「连接客户端」核对入口。向导不写入客户端配置，也不启动或替换后台服务。默认优先 PyPI，失败再尝试清华、阿里云。GitHub Release 附件单独下载。[隔离安装、升级及回退](docs/INSTALLER.md)。
 
 **方式二：手动 MCP 客户端注册**（Claude Code 等任意 `mcpServers` 形态）：
 
@@ -173,27 +173,22 @@ npx dsh-quest-service install
             "bodyTemplate": "{\"msg_type\":\"text\",\"content\":{\"text\":\"{{message}}\"}}" }
 
 // B. bridge（qq-bridge 用户）：POST /api/send/private 形态的任何通知端
-"notify": { "kind": "bridge", "bridgeUrl": "http://127.0.0.1:3100", "userId": <你的QQ号> }
+"notify": { "kind": "bridge", "bridgeUrl": "http://127.0.0.1:3100", "userId": "<接收者 QQ 号>", "tokenFile": "<本机桥控制台令牌文件绝对路径>" }
 
 // C. off：不推送，回执只留账本/画板
 ```
 
-### QQ 全套（和 DSH 用户同款体验，可选）
+### QQ 通知与现有部署（可选）
 
-想要 QQ 群交互（群→工作区映射、/q 命令、审批推送、晨报）需两件：
-
-1. **SnowLuma**（QQ 协议端，OneBot v11）：`github.com/SnowLuma/SnowLuma` 的 Releases 下载解压，`launcher.bat` 启动；
-2. **qq-bridge-work**（工作版桥）：`git clone https://github.com/Amano-Tooko/qq-bridge-work && npm install`（fork 自 Derpyu520/qq-bridge，含自动换届/看护/防循环等工作版增强）。
-
-把本段交给你的 AI，它可自行完成安装与配置；人工安装同样适用。装好后在 quest 配置里设 `notify.kind=bridge` 指向桥（默认 `http://127.0.0.1:3100`）。
+[公开桥](https://github.com/Amano-Tooko/qq-bridge-work)支持 DSH 消息、群工作区路由及 DSH 工具审批。已有部署请先核对本机桥的访问控制和私聊接口，再选择上面的 bridge 配置。Quest 通知并不授予 QQ 远程派单或 Codex 审批权限。原 SnowLuma 下载入口已不可用，新用户可先用 webhook 或本地回执。
 
 ## 生态工具（同系列，按需另装）
 
 | 工具 | 干什么 | 获取 |
 |---|---|---|
 | paper-fetch-mcp | 论文全文 PDF（Unpaywall OA+订阅机构 IP 路由+出版社墙情报+全文 txt 提取） | `github.com/Amano-Tooko/paper-fetch-mcp` |
-| cae-lanes | CAE 仿真工具集（TikZ 学术流程图/mermaid 渲染/网格 refine/Abaqus-Comsol 接口） | `github.com/Amano-Tooko/cae-lanes` |
-| mcp-libre / office | 文档转换矩阵（docx↔pdf↔xlsx，公式感知路由保真） | 见各仓库 README |
+| cae-lanes | 参数化建模、网格、CalculiX 求解、收敛与数值验收 | `github.com/Amano-Tooko/cae-lanes` |
+| mcp-libre | 文档处理与 LibreOffice 转换 | [GitHub Release](https://github.com/Amano-Tooko/mcp-libre/releases) |
 
 文献**检索 + 全文获取**统一归 `paper-fetch-mcp`（`paper_search` 搜元数据、`paper_fetch` 按 DOI 下全文）。quest 不再内置文献检索（`quest_lit` 只返回一段指引，不联网）。
 

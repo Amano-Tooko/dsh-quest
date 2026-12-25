@@ -12,3 +12,7 @@ packages/mcp/node_modules/
 # 年度圣诞树彩蛋（tree/）：业务数据含节点摘要/工作区，只在本地生成，不进公开仓库；dist 为构建产物
 tree/public/data/
 tree/dist/
+
+# Local desktop builds and isolated acceptance evidence
+/qa/
+/_site/

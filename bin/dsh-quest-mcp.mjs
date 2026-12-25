@@ -24,6 +24,8 @@ if (argv.includes('--help') || argv.includes('-h')) {
   dsh-quest-mcp --version, -v  显示版本
 
 环境变量:
+  QUEST_INSTALL_ROOT  可选组件安装根目录（默认 ~/quest-eco）
+  QUEST_INSTALL_PORT  向导端口（默认 3111），QUEST_INSTALL_NO_OPEN=1 禁止自动打开浏览器
   QUEST_PORT   本地 quest 服务端口（默认 3110）
   QUEST_TOKEN  本地 quest 服务令牌（mcp 会自动读数据目录里的令牌，一般不用手配）
 
