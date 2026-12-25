@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
-  <a href="#demo">控制台</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/"><strong>Live Demo</strong></a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">反馈</a>
@@ -33,6 +33,12 @@
 </p>
 
 ---
+
+<p align="center">
+  <a href="https://amano-tooko.github.io/dsh-quest/"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>点击「下一步」，看一次验收失败、下游冻结、修复和重新验收。使用模拟数据，无需登录或密钥。</sub>
+</p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
 ## 为什么用 Quest
 
@@ -63,17 +69,30 @@
 
 <a id="demo"></a>
 
-## 在控制台查看一次运行
+## 可视化工作台与 Windows 托盘
 
-<p align="center">
-  <a href="assets/dashboard-tasks.png"><img src="assets/dashboard-tasks.png" alt="Quest 控制台中的任务状态、判定与日志" width="100%"></a>
-</p>
+在本机 Quest 服务地址打开 `/workbench/`。切换工作区跟踪进度和日志，点开依赖图查看哪个节点阻塞了下游。验收记录和回执按执行批次区分。任务摘要和 Python 资源监控按需接入，原控制台仍然可用。
 
-例如，计划跑 50 组仿真。即使输出目录里有 50 个文件，也可能有一组重复、一组漏跑。把工况编号核对脚本设为训练的前置步骤，检查通过后再启动训练。
+Windows 11 用户可以直接点托盘图标，查看进度、处理提醒或切换工作区。便携程序独立安装，通过本地签名握手连接服务。默认不开机启动，EXE 尚未进行数字签名。
 
----
+<p align="center"><img src="assets/tray-light.png" width="38%" alt="Quest Tray · light"> &nbsp; <img src="assets/tray-dark.png" width="38%" alt="Quest Tray · dark"></p>
+
+[Windows x64 ZIP](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [安装与卸载](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
+
+<a id="examples"></a>
+
+## 四个可复现的用例
+
+下载源码后，在仓库根目录使用 Node.js 22+ 执行 `npm ci`。每个示例都会创建临时工作区，前三个仅使用本地脚本。
+
+1. [后台执行](examples/01-background-task/)　运行一条命令，检查输出标记。
+2. [并行工作流](examples/02-workflow/)　两条分支都完成后再合并结果。
+3. [失败与恢复](examples/03-failure-recovery/)　缺少交付物时阻塞下游，修复后重新验收。
+4. [开源仿真](examples/04-cae-simulation/)　通过 cae-lanes 运行 CalculiX 悬臂梁算例并独立复核结果。
 
 ## 快速开始 / Quick Start
+
+> [从 0.12.2 升级？如需保留未读通知，请在停服前查看迁移步骤。](docs/UPGRADE-0.13.md)
 
 准备好 Node.js 20 或更高版本和 npm，然后按客户端选择一种方式。
 

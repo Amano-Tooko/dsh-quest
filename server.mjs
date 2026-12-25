@@ -223,16 +223,16 @@ function archivePlanIfNeeded(wsKey, required = false) {
 }
 
 /** 状态推导：从 ledger 事件流重建各节点当前状态。 */
-function buildState(wsKey) {
+function buildState(wsKey, view) {
   const dir = dirOf(wsKey);
   const state = { nodes: {}, updated: new Date().toISOString() };
-  try { state.plan = fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'); } catch { state.plan = null; }
+  try { state.plan = view ? view.plan : fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'); } catch { state.plan = null; }
   try {
-    const lines = readLedgerEvents(wsKey).filter(Boolean);
+    const lines = view?.lines ?? readLedgerEvents(wsKey).filter(Boolean);
     state.lineEvents = [];
     let planEpoch = 0;   // 计划纪元：每建一次计划 +1；修复次数只认当前纪元（见下方 fix.attempt）
-    const declaredIds = new Set();
-    if (state.plan) { try { for (const n0 of parsePlan(state.plan).nodes) declaredIds.add(n0.id); } catch {} }
+    const declaredIds = view?.ids ?? new Set();
+    if (!view && state.plan) { try { for (const n0 of parsePlan(state.plan).nodes) declaredIds.add(n0.id); } catch {} }
     for (const l of lines) {
       let e = l; if (!e) continue;
       if (!e.node) {
@@ -386,7 +386,8 @@ function appendEvent(wsKey, e) {
   e.at = new Date().toISOString();
   fs.appendFileSync(path.join(dir, 'ledger.jsonl'), JSON.stringify(e) + '\n');
   try { receipts.observe(wsKey, e); } catch (err) { log("Codex receipt:", err.message); }
-  events.push({ ...e });
+  events.push({ ...e, wsKey });
+  if(events.length>1000)events.splice(0,100);
   wakeEventWaiters();
   if (nodeWaiters.size && e.node && (e.t === 'node.preflight-failed' || e.t === 'node.frozen' ||
       (e.t.startsWith('node.') && terminalStates.has(e.t.slice(5))))) {
@@ -411,11 +412,12 @@ function readLedgerLines(wsKey) {
   const p = path.join(dirOf(wsKey), 'ledger.jsonl');
   let st; try { st = fs.statSync(p); } catch { return []; }
   let c = ledgerLinesCache.get(wsKey);
-  if (!c || st.size < c.size) {
+  if (!c || st.size < c.size || c.ino!==st.ino || (st.size===c.size && c.mtime!==st.mtimeMs)) {
     let lines;
     try { lines = fs.readFileSync(p, 'utf8').split(/\r?\n/); } catch { return []; }
     while (lines.length && lines[lines.length - 1] === '') lines.pop();
-    c = { size: st.size, lines };
+    if(c)ledgerEventsCache.delete(wsKey);
+    c = { size: st.size, lines, ino:st.ino, mtime:st.mtimeMs };
     ledgerLinesCache.set(wsKey, c);
     return lines.slice();
   }
@@ -433,7 +435,7 @@ function readLedgerLines(wsKey) {
   }
   const add = consumed.split(/\r?\n/);
   while (add.length && add[add.length - 1] === '') add.pop();
-  const c2 = { size: st.size - Buffer.byteLength(held, 'utf8'), lines: c.lines.concat(add) };
+  const c2 = { ino:st.ino,mtime:st.mtimeMs,size: st.size - Buffer.byteLength(held, 'utf8'), lines: c.lines.concat(add) };
   ledgerLinesCache.set(wsKey, c2);
   return c2.lines.slice();
 }
@@ -546,8 +548,10 @@ function foldExps(records) {
 }
 
 // ── 未读收件箱（主会话 quest_status 时消费）────────────────────────────
-const inbox = [];
-const pushInbox = (msg) => { inbox.push({ ts: Date.now(), ...msg }); if (inbox.length > 50) inbox.shift(); };
+import {statusInbox} from './lib/status-inbox.mjs';
+const mailbox = statusInbox(HOMEOverride);
+const inbox = mailbox.rows;
+const pushInbox = mailbox.push;
 
 /** 尾部读取：日志可能被允许涨到几百 MB，绝不能整读进内存。
  *  cmd.exe 中文输出默认 GBK（chcp 936）：先按 UTF-8 解，出乱码替换符就换 GBK 重解——
@@ -1040,7 +1044,9 @@ let jobSeq = 0;
 // quest 侧通过 \\wsl$ UNC 路径读同一份日志做判定/watch/metrics。杀 = 先 taskkill
 // 中继，再进 WSL 按进程组 kill（pidfile 记录组长 PID）。
 const WSL_DISTRO = () => CFG.wslDistro || 'Ubuntu';
-const WSL_USER = () => CFG.wslUser || 'solanine';
+// Preserve explicit Linux accounts. Never select root as an implicit fallback.
+const localLogin = os.userInfo().username.toLowerCase();
+const WSL_USER = () => CFG.wslUser || (/^[a-z_][a-z0-9_-]*$/.test(localLogin) && localLogin!=='root' ? localLogin : 'user');
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const wslUnc = (linuxPath) => `//wsl$/${WSL_DISTRO()}${String(linuxPath).startsWith('/') ? '' : '/'}${linuxPath}`;
 
@@ -1198,7 +1204,7 @@ function dispatchJob(wsKey, node, body = {}) {
     const jobId = `j-${++jobSeq}-${Date.now().toString(36)}`;
     const logTs = new Date().toISOString().replace(/[:.]/g, '-');
     const startedAt = Date.now();
-    const job = { child: null, timers: [], cancelledByHuman: null, killedByWatch: null, wslPidFile: null, wslUnit: null };
+    const job = { jobId, child: null, timers: [], cancelledByHuman: null, killedByWatch: null, wslPidFile: null, wslUnit: null };
     let child;
     let logFile;
     if (node.shell === 'wsl') {
@@ -1228,7 +1234,7 @@ function dispatchJob(wsKey, node, body = {}) {
         fs.mkdirSync(wslUnc(dir), { recursive: true }); // UNC 建目录（经 9p 落到 WSL 内）
         job.outFd = fs.openSync(logFile, 'a'); // 捕获 wsl.exe 自身的报错（Linux 侧输出走它自己的重定向）
       } catch (e) { log('WSL 日志句柄降级为 ignore:', e?.message); }
-      // -u root：systemd-run 创建系统单元需要 root（polkit）；负载本体经 -p User 降权为 solanine
+      // -u root：systemd-run 创建系统单元需要 root（polkit）；负载本体经 -p User 降权为配置的普通用户
       child = spawn('wsl.exe', ['-d', WSL_DISTRO(), '-u', 'root', '--exec', 'bash', '-c', wrapped], { windowsHide: true, stdio: job.outFd ? ['ignore', job.outFd, job.outFd] : 'ignore' });
     } else {
       logFile = path.join(dirOf(wsKey), 'logs', `${node.id}-${logTs}.log`);
@@ -1378,11 +1384,11 @@ async function handleNodeExit(wsKey, node, ctx) {
   const runSec = Math.round((Date.now() - startedAt) / 1000);
   // 完结后保留 15 分钟（覆盖外部检测的确认延迟窗口），之后过期放行
   questPids.set(pid, Date.now() + 15 * 60 * 1000);
-  appendEvent(wsKey, { t: 'node.exited', node: node.id, code, runSec, reAdopted: ctx.reAdopted || undefined });
+  appendEvent(wsKey, { t: 'node.exited', node: node.id, jobId:job.jobId, code, runSec, reAdopted: ctx.reAdopted || undefined });
   // P1-4 人工终止：独立终态，worker/fixer 全部静默，绝不续杯
   if (job.cancelledByHuman) {
     releaseScriptLock(wsKey, node.id);
-    appendEvent(wsKey, { t: 'node.cancelled', node: node.id, reason: job.cancelledByHuman });
+    appendEvent(wsKey, { t: 'node.cancelled', node: node.id, jobId:job.jobId, reason: job.cancelledByHuman });
     pushInbox({ wsKey, node: node.id, verdict: 'cancelled' });
     // 2026-09-23（用户定稿通道分工）：私聊只保留 静默收敛 + AI 点名；人工终止确认不再发 QQ——
     // AI 批量收线(tag)会一次几十条轰炸；/q停 的回执走命令通道、账本留痕已足够审计。
@@ -1400,8 +1406,8 @@ async function handleNodeExit(wsKey, node, ctx) {
   } catch {}
   if (timedOut || job.killedByWatch) {
     const via = timedOut ? `超过 ${Math.round(timeoutMs / 1000)}s 被杀` : `watch 击杀（${job.killedByWatch}）`;
-    appendEvent(wsKey, { t: 'node.timeout', node: node.id, runSec });
-    finishNode(wsKey, node, { verdict: 'timeout', via, logFile }, null, runSec, startedAt);
+    appendEvent(wsKey, { t: 'node.timeout', node: node.id, jobId:job.jobId, runSec });
+    finishNode(wsKey, node, { verdict: 'timeout', via, logFile, jobId:job.jobId }, null, runSec, startedAt);
   } else {
     // 认领的作业拿不到 waitpid 的退出码——但 WSL 包装器把真实码写进了日志（EXIT_CODE:<n>）。
     // 先试着恢复：拿得到就用它，别一律标"退出码未知"（那行字会让人以为判定不可信）。
@@ -1429,8 +1435,8 @@ async function handleNodeExit(wsKey, node, ctx) {
       }
     }
     if (codeEff == null) j.via = `${j.via}（退出码未知：quest 重启后再认领，日志里也没写 EXIT_CODE）`;
-    appendEvent(wsKey, { t: 'node.judged', node: node.id, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
-    finishNode(wsKey, node, { ...j, logFile }, codeEff, runSec, startedAt);
+    appendEvent(wsKey, { t: 'node.judged', node: node.id, jobId:job.jobId, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
+    finishNode(wsKey, node, { ...j, logFile, jobId:job.jobId }, codeEff, runSec, startedAt);
   }
 }
 
@@ -2042,7 +2048,7 @@ async function finishNode(wsKey, node, j, _code, runSec, startedAt = Date.now() 
   }
   const ok = j.verdict === 'ok';
   releaseScriptLock(wsKey, node.id);   // 2026-10-08 三件套之三：任何终态都释放同脚本锁
-  try { appendEvent(wsKey, { t: ok ? 'node.completed' : 'node.failed', node: node.id, verdict: j.verdict }); } catch (e) { log('落账本失败:', e?.message); }
+  try { appendEvent(wsKey, { t: ok ? 'node.completed' : 'node.failed', node: node.id, jobId:j.jobId, verdict: j.verdict }); } catch (e) { log('落账本失败:', e?.message); }
   // 实验登记簿（2026-09-29 #1/#2）：终态自动落一条骨架（含环境指纹），假设/指标/结论
   // 由 agent 用 quest_exp_log 补记。fire-and-forget + 全容错——登记失败不影响节点收尾。
   registerExperiment(wsKey, node, j, runSec).catch(() => {});
@@ -2234,13 +2240,13 @@ async function adoptOrphan(wsKey, node, n) {
               node.__startedAt = n.startedAt;
               if (await offerResume(wsKey, node, j, n.resumeCount, n.interrupted, { cfg: CFG, appendEvent, qqPush, pushInbox, findLatestCheckpoint, wslUnc, log })) node.__suppressFinishPush = true;
             } catch (e) { log('续跑检测失败:', e?.message); }
-      appendEvent(wsKey, { t: 'node.judged', node: node.id, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
-      await finishNode(wsKey, node, { ...j, logFile }, null, runSec, startedAt);
+      appendEvent(wsKey, { t: 'node.judged', node: node.id, jobId:n.jobId, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
+      await finishNode(wsKey, node, { ...j, logFile, jobId:n.jobId }, null, runSec, startedAt);
       return;
     }
     const timeoutMs = (node.timeoutSeconds > 0 ? node.timeoutSeconds : node.expectMinutes * 2 * 60) * 1000;
     let timedOut = false;
-    const job = { child: { pid: 0 }, timers: [], cancelledByHuman: null, killedByWatch: null, wslUnit: unit };
+    const job = { jobId:n.jobId, child: { pid: 0 }, timers: [], cancelledByHuman: null, killedByWatch: null, wslUnit: unit };
     activeJobs.set(`${wsKey}|${node.id}`, job);
     appendEvent(wsKey, { t: 'node.readopted', node: node.id, result: 'adopted-wsl' });
     job.timers.push(setTimeout(() => { timedOut = true; killJobTree(job, 0); }, Math.max(0, startedAt + timeoutMs - Date.now())));
@@ -2286,14 +2292,14 @@ async function adoptOrphan(wsKey, node, n) {
               node.__startedAt = n.startedAt;
               if (await offerResume(wsKey, node, j, n.resumeCount, n.interrupted, { cfg: CFG, appendEvent, qqPush, pushInbox, findLatestCheckpoint, wslUnc, log })) node.__suppressFinishPush = true;
             } catch (e) { log('续跑检测失败:', e?.message); }
-    appendEvent(wsKey, { t: 'node.judged', node: node.id, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
-    await finishNode(wsKey, node, { ...j, logFile }, null, runSec, startedAt);
+    appendEvent(wsKey, { t: 'node.judged', node: node.id, jobId:n.jobId, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
+    await finishNode(wsKey, node, { ...j, logFile, jobId:n.jobId }, null, runSec, startedAt);
     return;
   }
 
   const timeoutMs = (node.timeoutSeconds > 0 ? node.timeoutSeconds : node.expectMinutes * 2 * 60) * 1000;
   let timedOut = false;
-  const job = { child: { pid }, timers: [], cancelledByHuman: null, killedByWatch: null };
+  const job = { jobId:n.jobId, child: { pid }, timers: [], cancelledByHuman: null, killedByWatch: null };
   activeJobs.set(`${wsKey}|${node.id}`, job);
   questPids.set(pid, Date.now() + 24 * 3600 * 1000);
   appendEvent(wsKey, { t: 'node.readopted', node: node.id, pid, result: 'adopted' });
@@ -3675,12 +3681,46 @@ setInterval(() => {
   if (dirty) saveRunGate();
 }, 60 * 1000);
 
+import { bounded, signature, createViews, workspaceIndex } from './lib/workbench.mjs';
+const viewOf = createViews({home:HOMEOverride,read:readLedgerEvents,build:buildState,parse:parsePlan,delivery:receipts.delivery});
+import { adapters } from './lib/workbench-plugins.mjs';
+const pluginView=adapters();
+delete process.env.QUEST_WORKBENCH_DSH_COOKIE;
+const summaries=new Map();
+const listHeaders=workspaceIndex(HOMEOverride);
+function waitEvent(res,ms){
+  return new Promise(resolve=>{
+    const timer=setTimeout(finish,ms);
+    function finish(){
+      clearTimeout(timer);
+      res.off('close',finish);
+      const pos=eventWaiters.indexOf(finish);
+      if(pos>=0)eventWaiters.splice(pos,1);
+      resolve();
+    }
+    eventWaiters.push(finish);
+    res.once('close',finish);
+  });
+}
+import {trayAuth} from './lib/tray-auth.mjs';
+const desktopAuth=trayAuth(QUEST_TOKEN,QUEST_VERSION);
 const server = http.createServer(async (req, res) => {
   const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(obj)); };
   try {
     const u = new URL(req.url, 'http://localhost');
     // 仪表盘页面本体免头认证（页面自己管 token：URL 参数/localStorage/弹窗）——所有数据 API 仍需 token
     // v2 控制台（并列试验页，/dashboard 不动）：写操作按钮 + 事件驱动实时 + 日志/loss 曲线
+    if(req.method==='GET' && u.pathname==='/workbench'){
+      res.writeHead(302,{location:'/workbench/'+u.search,'referrer-policy':'no-referrer'});return res.end();
+    }
+    if(req.method==='GET' && /^\/workbench\/(?:index\.html|app\.js|demo\.js|style\.css)?$/.test(u.pathname)){
+      const file=u.pathname.slice(11)||'index.html';
+      const type={'.js':'text/javascript','.html':'text/html','.css':'text/css'}[path.extname(file)];
+      const bytes=await fs.promises.readFile(path.join(import.meta.dirname,'workbench',file));
+      res.writeHead(200,{'content-type':type+'; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer',
+        'content-security-policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"});
+      return res.end(bytes);
+    }
     if (req.method === 'GET' && (u.pathname === '/dashboard-v2' || u.pathname === '/dashboard-v2/')) {
       const html2 = fs.readFileSync(path.join(import.meta.dirname, 'dashboard-v2.html'));
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
@@ -3724,7 +3764,13 @@ const server = http.createServer(async (req, res) => {
       }
       return;
     }
-    if (req.headers['x-quest-token'] !== QUEST_TOKEN) return json(401, { error: 'unauthorized' });
+    if(u.pathname==='/api/tray/identity'){
+      const info=desktopAuth.identify(req);
+      if(!info)return json(401,{error:'invalid challenge'});
+      res.setHeader('content-length',Buffer.byteLength(JSON.stringify(info)));
+      return json(200,info);
+    }
+    if (req.headers['x-quest-token'] !== QUEST_TOKEN && !desktopAuth.verify(req,u)) return json(401, { error: 'unauthorized' });
     observeBridge(req.headers['x-quest-bridge-version']);
     const ws = u.searchParams.get('ws') || lastActiveWs || '';
     const wsKey = wsKeyOf(ws);
@@ -3839,6 +3885,55 @@ const server = http.createServer(async (req, res) => {
       return json(200, { ...result, terminal: !result.fixing && terminalStates.has(result.status),
         waitExpired: seconds > 0 && ['pending', 'running', 'ready'].includes(result.status) });
     }
+    if(req.method==='GET' && u.pathname==='/api/workbench/index'){
+      if(actor)return json(403,{error:'dashboard-only'});
+      return json(200,{workspaces:await listHeaders(),active:lastActiveWs});
+    }
+    if(req.method==='GET' && ['/api/workbench/resource','/api/workbench/summary'].includes(u.pathname)){
+      if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))
+        return json(403,{error:'local-dashboard-required'});
+      if(actor || !wsKey || ['.','..'].includes(wsKey) || !fs.existsSync(path.join(HOMEOverride,wsKey,'plan.md')))
+        return json(404,{error:'工作区不可用'});
+      const target=viewOf(wsKey).workspace;
+      return json(200,await pluginView(CFG.workbench,u.pathname.split('/').at(-1),target));
+    }
+    if(req.method==='GET' && u.pathname==='/api/workbench'){
+      if(actor || !wsKey || wsKey==='.' || wsKey==='..' || !fs.statSync(path.join(HOMEOverride,wsKey),{throwIfNoEntry:false})?.isDirectory())
+        return json(404,{error:'工作区不可用'});
+      const since=u.searchParams.get('since');
+      if(u.searchParams.get('revision')==='1'){
+        const version=signature(path.join(HOMEOverride,wsKey));
+        return json(200,{version,unchanged:version===since});
+      }
+      let data=viewOf(wsKey,since);
+      if(data.unchanged && u.searchParams.get('wait')==='1'){
+        await waitEvent(res,20000);
+        if(res.destroyed)return;
+        data=viewOf(wsKey,since);
+      }
+      const gates=runGate.pending.filter(r=>r.wsKey===wsKey && r.status==='pending').map(r=>({id:r.id,title:r.title,why:r.why}));
+      const output=[];
+      if(u.searchParams.has('preview')){
+        for(const n of viewOf.active(wsKey)){
+          if(!/^[\w.-]+$/.test(n.logTs) || /[\\/:]/.test(n.id))continue;
+          const file=path.join(HOMEOverride,wsKey,'logs',n.id+'-'+n.logTs+'.log');
+          if(fs.lstatSync(file,{throwIfNoEntry:false})?.isFile())
+            output.push([n.id,lastMeaningfulLine(readTail(file,2048))]);
+        }
+      }
+      let approvals=0,approvalIds=[];
+      const activeWs=data.unchanged?viewOf(wsKey).workspace:data.workspace;
+      if(activeWs){
+        try { approvalIds=codexPolicy.dashboard(normalizeWs(activeWs)).gates.filter(g=>g.status==='pending').map(g=>g.id||g.requestId); approvals=approvalIds.length; } catch {}
+      }
+      if(u.searchParams.get('tray')==='1'){
+        const {pending,...panel}=viewOf.tray(wsKey);
+        // Cap the desktop payload even when a very large Plan is entirely manual.
+        const pendingIds=[...gates.map(g=>'gate:'+g.id),...approvalIds.map(id=>'codex:'+id),...pending.slice(0,128)].slice(0,128);
+        return json(200,{version:data.version,...panel,pendingIds,approvals:approvals+gates.length,output});
+      }
+      return json(200,{...data,gates,output,approvals,unread:inbox.filter(m=>m.wsKey===wsKey).length,service:QUEST_VERSION});
+    }
     if (req.method === 'GET' && u.pathname === '/api/status') {
       const state = buildState(wsKey);
       const plan0 = state.plan ? parsePlan(state.plan) : { nodes: [] };
@@ -3857,9 +3952,9 @@ const server = http.createServer(async (req, res) => {
       // 2026-10-29：按工作区取未读（防跨工作区串台）
       const _mine = [], _keep = [];
       for (const m of inbox) (m.wsKey === wsKey || !m.wsKey ? _mine : _keep).push(m);
-      if (u.searchParams.get('peek') !== '1') { inbox.length = 0; inbox.push(..._keep); }
+      if (u.searchParams.get('peek') !== '1') mailbox.consume(_keep);
       const unread = _mine; // 取走即清
-      writeProgress(wsKey, state); // 查询即刷新：progress.md 不再等下一个节点事件（排序/状态实时保鲜）
+      if(u.searchParams.get('peek') !== '1' || u.searchParams.get('ui') !== '1') writeProgress(wsKey, state); // 查询即刷新：progress.md 不再等下一个节点事件（排序/状态实时保鲜）
       // spawned：quest_spawn 派的子对话（2026-09-22 L3）——AI 与人都要能看见"谁在替我干活"。
       const spawned = buildSpawns(wsKey).slice(-20).reverse().map((s) => ({
         spawnId: s.spawnId, title: s.title, status: s.status,
@@ -4179,6 +4274,10 @@ const server = http.createServer(async (req, res) => {
       try {
         for (const d of fs.readdirSync(HOMEOverride, { withFileTypes: true })) {
           if (!d.isDirectory()) continue;
+          let stamp;
+          try { stamp=signature(path.join(HOMEOverride,d.name)); } catch { continue; }
+          const hit=summaries.get(d.name);
+          if(hit?.stamp===stamp){list.push({...hit.row});continue;}
           let title = '';
           let wsPath = '';
           let running = 0;
@@ -4197,7 +4296,9 @@ const server = http.createServer(async (req, res) => {
           // 页面在地址没带 ?ws= 时会落在这个列表的第一项 —— 2026-09-14 用户刷新后
           // "全部节点明细只剩 2 个节点"，就是因为第一项是 _orphaned-… 那个残留键。
           const junk = /^_orphaned/.test(d.name) || /^-mnt-/.test(d.name) || d.name === 'logs';
-          list.push({ wsKey: d.name, title, workspace: wsPath, running, nodes, junk });
+          const row={ wsKey: d.name, title, workspace: wsPath, running, nodes, junk };
+          if(stamp!=='-|-')bounded(summaries,d.name,{stamp,row:{...row}},1024);
+          list.push(row);
         }
       } catch {}
       list.sort((a, b) => b.running - a.running || Number(a.junk) - Number(b.junk) || b.nodes - a.nodes || a.wsKey.localeCompare(b.wsKey));
@@ -4212,7 +4313,7 @@ const server = http.createServer(async (req, res) => {
           }
         } catch (err) { log('Codex dashboard: ' + err.message); }
       }
-      return json(200, { workspaces: list, ...(u.searchParams.get('codex') === '1' ? { versions: versionInfo() } : {}) });
+      return json(200, { workspaces: list, wslHome:wslUnc('/home/'+WSL_USER()), ...(u.searchParams.get('codex') === '1' ? { versions: versionInfo() } : {}) });
     }
     // ── quest_spawn：派一个真子对话（2026-09-22 L3）─────────────────────────
     // 给 AI "派子对话"的动词：建 DSH 会话 + 种子提示（身份/纪律/简报契约）。
@@ -5137,6 +5238,9 @@ const server = http.createServer(async (req, res) => {
         node = r.id;
       }
       const n = state.nodes[node];
+      const expected=u.searchParams.get('jobId');
+      if(expected!==null && (!expected || n?.jobId!==expected || !Object.hasOwn(state.nodes,u.searchParams.get('node'))))
+        return json(409,{error:'执行批次已变更，无法展示此日志'});
       if (!n?.logTs) return json(404, { error: '无日志' });
       const planN = state.plan ? parsePlan(state.plan).nodes.find((x) => x.id === node) : null;
       // 车道判定（2026-09-15 修）：以前只看 planN?.shell —— **快速单发不在 plan 里**，planN 恒为 null
@@ -5144,6 +5248,21 @@ const server = http.createServer(async (req, res) => {
       // 而日志其实好好躺在 /home/<user>/quest-logs/ 里（实测：三方对拍节点的日志读不到，就是它）。
       // 正确来源：账本恢复的 n.shell（quick.dispatched 写入）优先，plan 声明兜底。
       const lane = n.shell || planN?.shell || 'windows';
+      if(u.searchParams.has('ui') && lane!=='wsl' && !/[\\/:]/.test(node) && /^[\w.-]+$/.test(n.logTs)){
+        const file=path.join(dirOf(wsKey),'logs',node+'-'+n.logTs+'.log');
+        const fh=await fs.promises.open(file,'r').catch(()=>null);
+        if(fh)try{
+          const size=(await fh.stat()).size;
+          const offset=Math.min(size,Math.max(0,Math.floor(Number(u.searchParams.get('offset'))||0)));
+          const len=Math.min(size-offset,65536,Math.max(1,Math.floor(Number(u.searchParams.get('tail'))||4096)));
+          const buf=Buffer.alloc(len);
+          const {bytesRead}=await fh.read(buf,0,len,size-offset-len);
+          const bytes=buf.subarray(0,bytesRead);
+          let log=bytes.toString('utf8');
+          if(log.includes('\uFFFD')){const alt=new TextDecoder('gbk').decode(bytes);if(!alt.includes('\uFFFD'))log=alt;}
+          return json(200,{file,log,older:offset+len<size?offset+len:null});
+        }finally{await fh.close()}
+      }
       let files = [];
       let file = null;
       // 注意：同目录还有同前缀的 .unit（单元名）/ .pid，只认 .log——否则排序后
@@ -5159,7 +5278,8 @@ const server = http.createServer(async (req, res) => {
         if (files.length) file = path.join(dir, 'logs', files[files.length - 1]);
       }
       if (!file) return json(404, { error: '无日志' });
-      const tail = Number(u.searchParams.get('tail')) || 4096;
+      const wanted = Number(u.searchParams.get('tail')) || 4096;
+      const tail = u.searchParams.has('ui') ? Math.max(1, Math.min(65536, Math.floor(wanted))) : wanted;
       return json(200, { file, log: readTail(file, tail) });
     }
     // v0.3 探针：同步跑一条 ≤30s 的白名单诊断命令，尾部输出（≤8KB）直接返回。
@@ -5295,9 +5415,9 @@ const server = http.createServer(async (req, res) => {
         // 只列进 downgrades 供人看——历史退出/产物可能已被清理，降级判断不可靠。
         if (before.verdict === 'ok' && j.verdict !== 'ok') { downgrades.push({ node: id, to: j.verdict, via: j.via, why: '重算比原判定更差，未写入' }); continue; }
         if (b.apply !== true) { changed.push({ node: id, from: before.verdict, to: j.verdict, via: j.via }); continue; }
-        appendEvent(wsKey, { t: 'node.rejudged', node: id, from: before.verdict, fromVia: before.via, to: j.verdict, toVia: j.via });
-        appendEvent(wsKey, { t: 'node.judged', node: id, verdict: j.verdict, via: `重新判定：${j.via}`, ...(j.detail ? { detail: j.detail } : {}) });
-        appendEvent(wsKey, { t: j.verdict === 'ok' ? 'node.completed' : 'node.failed', node: id, verdict: j.verdict });
+        appendEvent(wsKey, { t: 'node.rejudged', node: id, jobId:n.jobId, from: before.verdict, fromVia: before.via, to: j.verdict, toVia: j.via });
+        appendEvent(wsKey, { t: 'node.judged', node: id, jobId:n.jobId, verdict: j.verdict, via: `重新判定：${j.via}`, ...(j.detail ? { detail: j.detail } : {}) });
+        appendEvent(wsKey, { t: j.verdict === 'ok' ? 'node.completed' : 'node.failed', node: id, jobId:n.jobId, verdict: j.verdict });
         changed.push({ node: id, from: before.verdict, to: j.verdict, via: j.via });
       }
       if (b.apply === true && changed.length) { try { writeProgress(wsKey); } catch {} }
@@ -5335,7 +5455,7 @@ const server = http.createServer(async (req, res) => {
       const idx = since ? events.findIndex((e) => e.at > since) : 0;
       let out = idx >= 0 ? events.slice(idx) : [];
       if (!out.length && wait > 0) {
-        await new Promise((r) => { eventWaiters.push(r); setTimeout(r, wait * 1000); });
+        await waitEvent(res, wait * 1000);
         const idx2 = since ? events.findIndex((e) => e.at > since) : 0;
         out = idx2 >= 0 ? events.slice(idx2) : [];
       }
@@ -5368,7 +5488,13 @@ server.on('error', (e) => {
 });
 
 server.listen(CFG.port || 3110, '127.0.0.1', () => {
-  log(`quest 服务就绪 http://127.0.0.1:${CFG.port || 3110}（token: ${QUEST_TOKEN.slice(0, 6)}…）`);
+  // Passive discovery hint, never an authentication credential.
+  try {
+    const tmp=path.join(HOMEOverride,'.tray-port-'+crypto.randomUUID());
+    fs.writeFileSync(tmp,JSON.stringify({port:server.address().port}),{flag:'wx',mode:0o600});
+    fs.renameSync(tmp,path.join(HOMEOverride,'.tray-port'));
+  } catch { /* read-only home: discovery can still use configured port */ }
+  log(`quest 服务就绪 http://127.0.0.1:${CFG.port || 3110}`);
   log(`worker 目标: ${CFG.dshBaseUrl}${CFG.workersEnabled === false ? '（worker 已禁用）' : ''}`);
   try { log('通知出口:', notifyKind(CFG)); } catch {}
   try { const _b = describeBackends(CFG); log(`后端: worker=${_b.workerBackend} fixer=${_b.fixerBackend}${_b.notes.length ? ' · ' + _b.notes.join('；') : ''}`); } catch {}

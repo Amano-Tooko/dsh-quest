@@ -6,7 +6,7 @@ import type { Domain } from './types'
  */
 export const STAGE_TITLES: Record<string, string> = {
   active_ctrl: '声学/流体主动控制',
-  music_ai: '自动扒谱/音频AI',
+  music_ai: '音频 AI',
   neural_op: '声学神经算子',
   quant_rl: '量化交易与RL博弈',
   piml_mech: 'PIML触觉力学',

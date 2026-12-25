@@ -81,6 +81,7 @@ async function boot(){
     e.target.checked ? state.sel.add(e.target.dataset.id) : state.sel.delete(e.target.dataset.id);
     document.getElementById('goBtn').disabled = state.sel.size===0 || state.busy;
   }));
+  document.getElementById('goBtn').disabled=false;
   const miss=[];
   if(!r.tools.git) miss.push('git');
   if(!r.tools.uv) miss.push('uv（Python 安装器，winget install astral-sh.uv）');
@@ -92,7 +93,7 @@ async function boot(){
 document.getElementById('goBtn').addEventListener('click', async ()=>{
   state.busy=true; document.getElementById('goBtn').disabled=true; document.getElementById('goBtn').textContent='安装中…';
   document.getElementById('progress').style.display='block';
-  const es = new EventSource('/api/install?x='+Date.now());  // 用 fetch+SSE 手动读
+  // One POST streams all component events.
   const resp = await fetch('/api/install',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({selected:[...state.sel]})});
   const reader = resp.body.getReader(); const dec=new TextDecoder(); let buf='';
   while(true){
@@ -112,8 +113,8 @@ function handle(ev){
   if(ev.t==='comp-start'){ steps.insertAdjacentHTML('beforeend',`<div class="step-line"><span class="comp-head" id="c-${ev.id}">⟳ ${ev.name}</span></div>`); }
   if(ev.t==='step'){ log.textContent+=`▸ ${ev.title}\n`; log.scrollTop=log.scrollHeight; }
   if(ev.t==='log'){ log.textContent+=ev.line+'\n'; log.scrollTop=log.scrollHeight; }
-  if(ev.t==='comp-done'){ const h=document.getElementById('c-'+ev.id); if(h){h.classList.add(ev.ok===false?'fail':'ok'); h.textContent=(ev.ok===false?'':'')+h.textContent.slice(2);} if(ev.note) log.textContent+=`—— ${ev.note}\n`; }
-  if(ev.t==='all-done'){ document.getElementById('doneBox').style.display='block'; document.getElementById('goBtn').textContent='完成'; }
+  if(ev.t==='comp-done'){ if(ev.ok===false)state.failed=true; const h=document.getElementById('c-'+ev.id); if(h){h.classList.add(ev.ok===false?'fail':'ok'); h.textContent=(ev.ok===false?'':'')+h.textContent.slice(2);} if(ev.note) log.textContent+=`—— ${ev.note}\n`; }
+  if(ev.t==='all-done'){ if(!state.failed)document.getElementById('doneBox').style.display='block'; document.getElementById('goBtn').textContent=state.failed?'部分未安装':'完成'; }
 }
 boot();
 </script>

@@ -1,8 +1,10 @@
 // 用 quest 生产客户端实测 0.2.1 下 create+prompt 全链（spawn/worker 同款路径）
+import os from 'node:os';
+import path from 'node:path';
 import { NodeApiClient } from './lib/dsh-client-v2.mjs';
 
 const api = new NodeApiClient('http://127.0.0.1:3080', 30000, {
-  tokenLog: 'C:/Users/Solanine/.dsh/dsh-run.log',
+  tokenLog: path.join(os.homedir(),'.dsh','dsh-run.log'),
 });
 const sid = (await new Promise((res) => {
   api.sessions.create({ cwd: 'D:/temp' }).then((r) => {

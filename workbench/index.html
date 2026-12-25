@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Quest · 执行工作台</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" width="34" fill="none">
+          <path stroke="#37dac1" stroke-width="4" d="M30 16a13 13 0 1 0-14 14" />
+          <path
+            stroke="#fff"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="3.6"
+            d="m11 17 5 5L30 7M22 24l8 8"
+          /></svg
+        >Quest
+      </div>
+      <nav></nav>
+      <div id="sideFoot"></div>
+    </aside>
+    <div class="shell">
+      <header>
+        <button id="toggle" aria-label="导航"></button
+        ><label class="workspace"
+          ><span id="wsIcon"></span
+          ><select aria-label="工作区" id="ws"></select></label
+        ><label class="find"
+          ><span id="searchIcon"></span
+          ><input type="search" placeholder="搜索任务、Agent、工作流" id="search" /><kbd>Ctrl K</kbd></label
+        >
+        <div id="tools"></div>
+      </header>
+      <main>
+        <div id="demoBar"></div>
+        <div id="heading"></div>
+        <div id="body"></div>
+      </main>
+    </div>
+    <dialog id="drawer"></dialog>
+    <div id="toast" role="status"></div>
+    <script src="./demo.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

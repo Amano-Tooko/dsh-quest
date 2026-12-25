@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## v0.13.0（2026-12-25）
+
+- 普通未读队列持久化。[停服前迁移 / Preserve unread messages before stopping 0.12.2](docs/UPGRADE-0.13.md)
+
+- 工作台、可选原生托盘与离线演示。Workspace dashboard, optional native tray and offline demo.
+- 执行批次核对、签名连接和通知合并。Run-aware logs, signed discovery and grouped alerts.
+- [验收范围与回滚 / Verification scope and rollback](RELEASE-NOTES-0.13.0.md)
+
 从 README 抽出的历史版本更新记录。
 
 ## v0.12.2（2026-12-24）

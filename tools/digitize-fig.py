@@ -6,7 +6,7 @@
 那是图像处理问题，脚本更快、更准，而且结果可复核（会输出 overlay 图）。
 DSH 里的 AI 遇到"Fig. X 的数据是多少"这类问题，直接跑本工具即可，不必找人代读。
 
-依赖：numpy + Pillow（WSL 的 ml 环境里都有：/home/solanine/envs/ml/bin/python）
+依赖：numpy + Pillow（WSL 的 ml 环境里都有：~/envs/ml/bin/python）
 
 用法：
   python digitize-fig.py fig.png --x 50:1600 --y 1:0 --curves red,black \\

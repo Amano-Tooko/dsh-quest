@@ -171,6 +171,7 @@
   <button class="act" onclick="doFlip()" title="归档本工作区全部会话并开新会话：先让最活跃的老会话按模板写 research-state.md 交接，再归档、开新会话并注入恢复提示（读交接→查任务线→复述确认）。大约需要 1~3 分钟。">翻页</button>
   <button class="act" onclick="doConverge()" title="自动收尾开关（buff 式，默认开）：全部节点终态+冷却后自动做全局总结。你在场 60 分钟内会让位给手动汇报；每日 12:00/23:00 定时重开（关了忘了开也没关系）。要一次性总结用 QQ /q收尾。">自动收尾</button>
   <button class="act" onclick="refreshAll()">刷新</button>
+<a href="/workbench/" onclick="if(TOKEN)localStorage.setItem('questTok',TOKEN);this.href='/workbench/?ws='+encodeURIComponent(document.getElementById('ws').value)" style="color:inherit">新工作台 ↗</a>
 </header>
 <nav>
   <button data-t="tasks" class="on">任务线</button>
@@ -392,6 +393,23 @@
 <div class="toast" id="toast"></div>
 
 <script>
+function pageRows(rows,key='nodes'){
+  const el=document.getElementById(key);
+  const host=el.closest('table')||el;
+  let bar=document.getElementById(key+'Pages');
+  if(!bar){bar=document.createElement('div');bar.id=key+'Pages';host.before(bar);}
+  const max=Math.max(0,Math.ceil(rows.length/100)-1);
+  const index=Math.min(max,Number(bar.dataset.page||0));
+  bar.hidden=!max;
+  bar.innerHTML='<button class="act" '+(index?'':'disabled')+'>上一页</button>　'+(index+1)+' / '+(max+1)+'　<button class="act" '+(index<max?'':'disabled')+'>下一页</button>';
+  bar.onclick=e=>{
+    if(e.target.tagName!=='BUTTON')return;
+    bar.dataset.page=index+(e.target===bar.firstChild?-1:1);
+    if(key==='govTasks')governanceUI.tasks(lastStatus);else paintRows();
+  };
+  return rows.slice(index*100,index*100+100);
+}
+
 const $ = (s) => document.querySelector(s);
 // 远程访问（反代/隧道/端口转发）首屏连接常要十几秒甚至更久。不能按 hostname 猜"本地/远程"：
 // 经 localhost 隧道或转发访问时 hostname 仍是 127.0.0.1 / localhost，之前只给 12s 看门狗 → 误报超时。
@@ -437,7 +455,8 @@ async function api(path, opt) {
 const post = (p, body) => api(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 const fmtSize = (n) => n > 1048576 ? (n/1048576).toFixed(1)+'MB' : n > 1024 ? (n/1024).toFixed(0)+'KB' : n+'B';
-const wslHome = () => '\\\\wsl$\\Ubuntu\\home\\solanine';
+let linuxHome = '\\\\wsl$\\Ubuntu\\home';
+const wslHome = () => linuxHome;
 // 注意：wslhint 那个元素在合并页面时删掉了——**删元素必须同时删引用**，否则顶层赋值抛异常会
 // 静默中断整个脚本（页面全空、只显示"读取中…"）。这类"删了元素忘了引用"踩过一次，留个记号。
 let toastT = null;
@@ -465,7 +484,7 @@ const governanceUI = (function(){
   function tasks(d){
     $('#govOwner').textContent='当前计划派发者 · '+(d?.plan?.owner || '未登记')+'　审核意见不会更改机器判定';
     const rows = (d?.plan?.nodes || []).filter(n=>n.by || n.codexWorker || n.review || n.jobId);
-    $('#govTasks').innerHTML=rows.map(n=>{
+    $('#govTasks').innerHTML=pageRows(rows,'govTasks').map(n=>{
       const w=n.codexWorker,r=n.review;
       const client = n.by?.startsWith('codex:')?'Codex':n.by?.startsWith('session-')?'DSH':n.by?.startsWith('zcode')?'ZCode':'其他';
       return `<div class="item"><div><b>${esc(n.id)}</b>${hint(client+' · 派发 '+(n.by||'未署名'))}
@@ -575,7 +594,7 @@ document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('nav button').forEach((x) => x.classList.remove('on'));
   document.querySelectorAll('section').forEach((x) => x.classList.remove('on'));
   b.classList.add('on'); $('#' + b.dataset.t).classList.add('on');
-  if (b.dataset.t === 'governance') governanceUI.update();
+  if (b.dataset.t === 'governance') {governanceUI.tasks(lastStatus);governanceUI.update();}
   if (b.dataset.t === 'gate') loadGate();
   if (b.dataset.t === 'logs') fillLogNodes();
   if (b.dataset.t === 'timeline') loadTechRadar(false);
@@ -612,6 +631,7 @@ $('#vCheck').onclick=async function() {
 };
 async function loadWs() {
   const d = await api('/api/workspaces?codex=1');
+  if(d.wslHome)linuxHome=d.wslHome.replaceAll('/','\\');
   showVersionData(d);
   const sel = $('#ws'); sel.innerHTML = '';
   for (const w of d.workspaces) {
@@ -672,7 +692,7 @@ async function loadWs() {
     try { localStorage.setItem('questWs', curWs); } catch {}
     try { const u = new URL(location.href); u.searchParams.set('ws', curWs); history.replaceState(null, '', u.toString()); } catch {}
     if ($('#wsNote')) $('#wsNote').textContent = '';
-    loadTasks(); fillLogNodes();
+    loadTasks();
   };
 }
 
@@ -717,16 +737,26 @@ async function loadPlans() {
   sel.value = pickedPlan;
   sel.onchange = () => { pickedPlan = sel.value; renderRoute(lastStatus); };
 }
-async function loadTasks() {
+let loadingNow;
+function loadTasks() {
+  const ws=curWs;
+  if(loadingNow?.ws===ws){loadingNow.dirty=true;return loadingNow.promise}
+  const item=loadingNow={ws};
+  return item.promise=(async()=>{
+    try{do{item.dirty=false;await readTasks()}while(item.dirty&&curWs===ws)}
+    finally{if(loadingNow===item)loadingNow=null}
+  })()
+}
+async function readTasks() {
   if (!curWs) { // 没选到工作区：说清楚，别一直"读取中…"（静默空白最难查）
 
     const t2 = $('#trkState'); if (t2) { t2.textContent = '没有选中工作区'; t2.className = 'pill bad'; }
     return;
   }
   const selected = curWs;
-  const d = await api('/api/status?ws=' + encodeURIComponent(selected) + '&peek=1');
+  const d = await api('/api/status?ws=' + encodeURIComponent(selected) + '&peek=1&ui=1');
   if (curWs !== selected) return;
-  governanceUI.tasks(d);
+  if($('#governance').classList.contains('on'))governanceUI.tasks(d);
   $('#ver').textContent = d.questVersion || '';
   $('#wsmeta').textContent = $('#ws').selectedOptions[0]?.dataset.path || d.plan?.workspace || '';
   // 自动收尾状态灯（2026-09-18）：和"实时"并排、一眼可见；点击即开关（与按钮同路）。
@@ -745,8 +775,12 @@ async function loadTasks() {
   renderSpawned(d);
   renderRoute(d);
   loadGate();
-  loadTimeline();
-  $('#nodes').innerHTML = nodesCache.map((n) => {
+  if($('#timeline').classList.contains('on'))loadTimeline();
+  paintRows();
+  fillLogNodes();
+}
+function paintRows(){
+  $('#nodes').innerHTML = pageRows(nodesCache).map((n) => {
     const canDispatch = ['failed','timeout','cancelled','pending','skipped','ready','frozen'].includes(n.status);
     const canCancel = n.status === 'running';
     const resumable = n.status === 'failed' && (n.interrupted || n.verdict === 'suspect' || n.verdict === 'crashed' || n.verdict === 'timeout');
@@ -764,8 +798,7 @@ async function loadTasks() {
       </td>
     </tr>`;
   }).join('');
-  if (!$('#logs').classList.contains('on')) return;
-}
+  }
 
 // ── 任务线追踪（一眼看出：子对话在改代码 / 任务在跑 / 真收敛）──────────────
 // 约定借自魔兽的任务追踪器：进行中在最上、已完成灰掉打勾并默认收起、标题栏带 x/y 计数。
@@ -813,7 +846,7 @@ function renderTracker(d) {   // 瘦身成「当前状态」卡：徽章 + 计�
     + (running ? ` · 在跑 ${running}` : "")
     + (c.failed ? ` · 失败 ${c.failed}` : "") + (c.frozen ? ` · 冻结 ${c.frozen}` : "")
     + (c.cancelled ? ` · 终止 ${c.cancelled}` : "");
-  const newest = nodes.filter((n) => nodeAt(n)).sort((a, b) => nodeAt(b) - nodeAt(a))[0];
+  const newest = nodes.reduce((a,n)=>nodeAt(n) > (a?nodeAt(a):0)?n:a,null);
   const newestLine = newest
     ? `最新：${newest.id} · ${TRK_TXT[newest.status] || newest.status}${newest.verdict ? "（" + newest.verdict + "）" : ""}`
     : "";
@@ -847,7 +880,7 @@ function renderRunning(d) {
     return `<div class="obj run">
       <span class="oi">▶</span>
       <span class="oid mono" title="${esc(n.id)}">${esc(n.id)}</span>
-      <span class="ostat">${n.inPlan ? "plan 节点" : "快速单发"}${n.shell === "wsl" ? " · WSL 车道" : " · Windows 车道"}${byTag} · 已跑 ${secs != null ? Math.floor(secs / 60) + "分" + (secs % 60) + "秒" : "?"}${started ? " · 起于 " + started : ""}</span>
+      <span class="ostat">${n.inPlan ? "plan 节点" : "快速单发"}${n.shell === "wsl" ? " · WSL 车道" : " · Windows 车道"}${byTag} · 已跑 <span data-elapsed="${Date.parse(n.startedAt)}">${secs != null ? Math.floor(secs / 60) + "分" + (secs % 60) + "秒" : "?"}</span>${started ? " · 起于 " + started : ""}</span>
       <button class="act" onclick="openLog('${esc(n.id)}')">日志</button>
       <button class="act danger" onclick="act('cancel','${esc(n.id)}')">终止</button>
     </div>`;
@@ -1034,6 +1067,14 @@ function renderRoute(d) {
     wrap.scrollLeft = wrap.scrollTop = 0;
     canvas.viewKey = viewKey;
   }
+  if(plan.length>300 && canvas.expanded!==viewKey){
+    wrap.style.display='none';canvas.replaceChildren();
+    $('#rmDone').style.display='';
+    $('#rmLegend').style.display='none';
+    $('#rmDone').innerHTML='<button class="act">按需绘制完整依赖图（'+plan.length+' 节点）</button>　大型计划建议在新工作台分页浏览';
+    $('#rmDone').querySelector('button').onclick=()=>{canvas.expanded=viewKey;renderRoute(d)};
+    return;
+  }
   const showMap = plan.length > 0;
   if ($('#rmLegend')) $('#rmLegend').style.display = showMap ? '' : 'none';
   if (wrap) wrap.style.display = showMap ? '' : 'none';
@@ -1116,7 +1157,7 @@ function renderRoute(d) {
     const bits = [];
     if (n.status === 'running') {
       const secs = n.startedAt ? Math.round((Date.now() - Date.parse(n.startedAt)) / 1000) : n.runSeconds;
-      if (secs != null) bits.push(`已跑 ${Math.floor(secs / 60)}分${secs % 60}秒`);
+      if (Number.isFinite(secs)) bits.push(Math.floor(secs / 60)+"分"+secs%60+"秒");
     } else {
       if (n.verdict) bits.push(n.verdict);
       if (n.runSeconds != null) bits.push(`${Math.round(n.runSeconds / 60)}分`);
@@ -1125,7 +1166,7 @@ function renderRoute(d) {
     if (n.shell === 'wsl') bits.push('wsl');
     return `<div class="rm-node ${cls}" style="left:${p.x}px;top:${p.y}px" title="${esc(n.id)}&#10;${esc((n.after || []).join(', ') || '（链头）')}&#10;${esc(n.success || '')}" onclick="openLog('${esc(n.id)}')">
       <div class="rid">${n.manual ? '<span class="rm-crest" title="人工门">★</span>' : ''}${TRK_ICON[n.status] || '·'} ${esc(n.id)}</div>
-      <div class="rst">${esc(TRK_TXT[n.status] || n.status)}${bits.length ? ' · ' + esc(bits.join(' · ')) : ''}</div>
+      <div class="rst">${esc(TRK_TXT[n.status] || n.status)}${n.status==='running' && n.startedAt ? ' · 已跑 <span data-elapsed="'+Date.parse(n.startedAt)+'">'+esc(bits[0])+'</span>'+esc(bits.slice(1).map(x=>' · '+x).join('')) : bits.length ? ' · ' + esc(bits.join(' · ')) : ''}</div>
       ${n.status === 'completed' ? '<span class="rm-check">✔</span>' : ''}
       ${n.rejudgedAt || wasRejudged(n) ? `<span class="rm-rejudge" title="这条判定被重新核过（${rejudgeAt(n) ? new Date(rejudgeAt(n)).toLocaleString('zh-CN', { hour12: false }) : '时间未知'}）：判定器或扫描路径修好后用它纠正旧账，节点本身没有重跑；框里显示的时间是它跑完的时刻。">↻</span>` : ''}
       ${nodeAt(n) ? `<span class="rm-time" title="${n.rejudgedAt ? '跑完时刻（↻ 是重判时刻）' : '跑完时刻'}">${new Date(nodeAt(n)).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\//g, '-')}</span>` : ''}
@@ -1183,8 +1224,11 @@ async function gateDecide(id, approve) {
 }
 
 function fillLogNodes() {
+  if(!$('#logs').classList.contains('on'))return;
   const sel = $('#logNode');
   if (!sel) return;
+  if(sel.snapshot===nodesCache)return;
+  sel.snapshot=nodesCache;
   const cur = sel.value;
   sel.innerHTML = nodesCache.map((n) => `<option value="${esc(n.id)}">${esc(n.id)} · ${esc(n.status)}</option>`).join('');
   if (cur) sel.value = cur;
@@ -1199,11 +1243,14 @@ function openLog(node) {
   loadLog();
 }
 async function loadLog() {
-  const node = $('#logNode').value;
+  const node = $('#logNode').value, source=curWs;
   if (!node) return;
   try {
-    const d = await api('/api/log?ws=' + encodeURIComponent(curWs) + '&node=' + encodeURIComponent(node) + '&tail=60000');
+    const d = await api('/api/log?ws=' + encodeURIComponent(curWs) + '&node=' + encodeURIComponent(node) + '&tail=60000&ui=1');
+    if(node!==$('#logNode').value||source!==curWs)return;
     const text = d.log || '(空)';
+    if($('#logText').textContent===text && $('#logText').dataset.id===node)return;
+    $('#logText').dataset.id=node;
     $('#logText').textContent = text;
     $('#logMeta').textContent = (d.file || '').split(/[\\/]/).pop() + ' · ' + text.length + ' 字符';
     drawSpark(text);
@@ -1256,14 +1303,16 @@ async function clickE(name, isDir) {
 let lastEvt = '';
 async function pump() {
   for (;;) {
+    if(document.hidden){await new Promise(r=>document.addEventListener('visibilitychange',r,{once:true}));continue;}
     try {
       const d = await api('/api/events?since=' + encodeURIComponent(lastEvt) + '&wait=25');
       const evs = d.events || [];
       if (evs.length) {
         lastEvt = evs[evs.length - 1].at || lastEvt;
         $('#live').style.color = 'var(--ok)';
+        if(document.hidden || !evs.some(e=>!e.wsKey || e.wsKey===curWs))continue;
+        await new Promise(r=>setTimeout(r,150));
         await loadTasks();
-        loadGate();
         if ($('#logs').classList.contains('on') && $('#logAuto').checked) loadLog();
       }
     } catch { $('#live').style.color = 'var(--bad)'; await new Promise((r) => setTimeout(r, 4000)); }
@@ -1522,7 +1571,7 @@ function tlShowDetail(idx) {
 }
 
 async function refreshAll() {
-  try { await loadWs(); await loadTasks(); fillLogNodes(); loadGate(); toast('已刷新'); }
+  try { await loadWs(); await loadTasks(); toast('已刷新'); }
   catch (e) { toast('刷新失败：' + e.message); }
 }
 // 启动链必须兜住失败：以前 loadWs() reject 时 .then 永不执行 ⇒ 页面永久停在初始的"读取中…"
@@ -1545,14 +1594,32 @@ setTimeout(() => {
     if (m) m.textContent = `⚠️ ${Math.round(BOOT_WATCHDOG_MS / 1000)} 秒内没读到数据：检查地址里是否有 ?token=…、quest 是否在跑（node tools/when-idle.mjs）；点右上「刷新」重试`;
   }
 }, BOOT_WATCHDOG_MS);
-loadWs().then(async () => { await loadTasks(); fillLogNodes(); pump(); }).catch(bootFailed);
-// 运行中的"已跑 X分Y秒"要自己走动；同时兜住长轮询万一断线时的刷新
+async function openInitialPanel() {
+  await loadTasks();
+  const q=new URLSearchParams(location.search);
+  const panel=q.get('panel');
+  if(panel==='governance') document.querySelector('nav [data-t="governance"]').click();
+  if(panel==='gate') $('#gate').scrollIntoView({block:'center'});
+  const focus=q.get('focus'), index=nodesCache.findIndex(n=>n.id===focus);
+  const pager=document.getElementById('nodesPages');
+  if(index>=0 && pager){
+    pager.dataset.page=Math.floor(index/100);
+    paintRows();
+    const row=$('#nodes').children[index%100];
+    if(row){row.style.outline='2px solid var(--run)';row.scrollIntoView({block:'center'})}
+  }
+  pump();
+}
+loadWs().then(openInitialPanel).catch(bootFailed);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadTasks()});
 setInterval(() => {
-  if (!lastStatus || !$('#tasks')) return;
-  // 路线图/追踪/正在跑现在都在「任务线」这一个页里，卡片直接重画（路线图只画 plan 节点，开销很小）
-  if ($('#tasks').classList.contains('on')) { renderTracker(lastStatus); renderRunning(lastStatus); renderSpawned(lastStatus); renderRoute(lastStatus); }
-}, 5000);
-setInterval(() => { if ($('#logs').classList.contains('on') && $('#logAuto').checked) loadLog(); }, 8000);
+  if(document.hidden || !$('#tasks').classList.contains('on'))return;
+  for(const el of document.querySelectorAll('[data-elapsed]')){
+    const t=Math.max(0,Math.floor((Date.now()-Number(el.dataset.elapsed))/1000));
+    el.textContent=Math.floor(t/60)+'分'+t%60+'秒';
+  }
+},1000);
+setInterval(() => { if (!document.hidden && $('#logs').classList.contains('on') && $('#logAuto').checked) loadLog(); }, 8000);
 </script>
 </body>
 </html>

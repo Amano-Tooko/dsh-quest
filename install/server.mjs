@@ -5,6 +5,7 @@
 // 逐行流式推送日志到页面（SSE）。手动型组件（QQ/SnowLuma）显示步骤卡不代劳。
 
 import http from 'node:http';
+import {trayComponent,installTray} from './tray.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { execSync } from 'node:child_process';
 
 const PORT = Number(process.env.QUEST_INSTALL_PORT || 3111);
-const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const HERE = import.meta.dirname;
 const ECO_ROOT = path.join(os.homedir(), 'quest-eco');   // 姊妹件统一安装根目录
 
 // ── 组件目录（GUI 渲染的数据源）────────────────────────────────────────────
@@ -22,6 +23,7 @@ const COMPONENTS = [
     desc: '任务执行治理层：plan 依赖链/判定回执/守护重试/画板。你正在跑的安装器就是它。',
     kind: 'register',  // 不重复安装，做客户端注册指引
   },
+  trayComponent(),
   {
     id: 'paper', name: '论文全文下载 paper-fetch-mcp', lang: 'Python', size: '~20MB',
     desc: 'Unpaywall OA 优先 + 订阅机构 IP 路由 + 出版社墙情报 + 全文 txt 提取。',
@@ -83,7 +85,15 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ components: COMPONENTS, tools: { git: has('git'), uv: has('uv'), node: true } }));
   }
   if (req.method === 'POST' && url.pathname === '/api/install') {
-    const body = await new Promise((r) => { let d = ''; req.on('data', (c) => d += c); req.on('end', () => r(JSON.parse(d || '{}'))); });
+    if(req.headers.host!=='127.0.0.1:'+PORT || (req.headers.origin && req.headers.origin!=='http://127.0.0.1:'+PORT)
+       || !req.headers['content-type']?.startsWith('application/json')){res.writeHead(403);return res.end();}
+    let body;
+    try{
+      let payload='';
+      for await (const data of req){payload+=data;if(payload.length>4096)throw Error();}
+      body=JSON.parse(payload);
+      if(!Array.isArray(body.selected))throw Error();
+    }catch{res.writeHead(400);return res.end();}
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
     send({ t: 'log', line: `安装根目录：${ECO_ROOT}` });
@@ -91,6 +101,13 @@ const server = http.createServer(async (req, res) => {
       const comp = COMPONENTS.find((c) => c.id === id);
       if (!comp) continue;
       send({ t: 'comp-start', id, name: comp.name });
+      if(comp.kind==='tray'){
+        try {
+          const entry=installTray(ECO_ROOT);
+          send({t:'comp-done',id,ok:true,note:'已校验并复制。运行 '+entry+'。退出后可运行上级目录的 uninstall-tray.ps1 独立卸载。'});
+        } catch(e) { send({t:'comp-done',id,ok:false,note:e.message}); }
+        continue;
+      }
       if (comp.kind === 'manual') {
         for (const s of comp.steps || []) send({ t: 'log', line: s });
         send({ t: 'comp-done', id, note: '人工步骤——按上面指引完成' });
@@ -140,5 +157,5 @@ server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}`;
   console.log(`quest 生态安装向导：${url}（Ctrl+C 退出）`);
   // 自动开浏览器（Windows）
-  try { spawn('cmd', ['/c', 'start', url], { detached: true, stdio: 'ignore' }).unref(); } catch {}
+  if(process.platform==='win32' && process.env.QUEST_INSTALL_NO_OPEN!=='1')try { spawn('cmd', ['/c', 'start', url], { detached: true, stdio: 'ignore' }).unref(); } catch {}
 });

@@ -185,7 +185,7 @@ def cmd_reject(ws: Path, cfg: dict, gid: str, fname: str, reason: str, by: str =
 # ── 车道核对 ──────────────────────────────────────────────────────────────
 
 def ws_key(ws: Path) -> str:
-    """与 quest 服务的工作区 key 对齐：C:\\a\\b → C-a-b；E:\\扒谱软件\\自动扒谱 → E-扒谱软件-自动扒谱。"""
+    """与 quest 服务的工作区 key 对齐：C:\\a\\b → C-a-b；E:\\示例工程\\数值计算 → E-示例工程-数值计算。"""
     p = ws.resolve()
     drive = p.drive.rstrip(":")  # 'C:'
     rest = str(p)[len(p.drive):].strip("\\/")

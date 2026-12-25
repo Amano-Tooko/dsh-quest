@@ -1,4 +1,4 @@
-<h1 align="center">dsh-quest</h1>
+<p align="center"><a href="#quick-start"><img src="assets/quest-cover.png" width="640" alt="dsh-quest"></a></p>
 
 <h3 align="center">A reliable task execution layer for the AI agents you already use</h3>
 
@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/en/"><strong>Live Demo</strong></a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">Issues</a>
@@ -29,6 +29,12 @@
 </p>
 
 ---
+
+<p align="center">
+  <a href="https://amano-tooko.github.io/dsh-quest/en/"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>Try a failed check, repair and retry. Synthetic data only. No account or API key.</sub>
+</p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/en/"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
 ## Why Quest
 
@@ -59,17 +65,30 @@
 
 <a id="demo"></a>
 
-## Inside the dashboard
+## Workbench and Windows tray
 
-<p align="center">
-  <a href="assets/dashboard-tasks.png"><img src="assets/dashboard-tasks.png" alt="Quest dashboard showing task status, verdicts and logs" width="100%"></a>
-</p>
+Open `/workbench/` on your local Quest service. Switch workspaces, follow running tasks, inspect logs and open dependencies to see why a node is blocked. Verification and receipt history distinguish retries. Task summaries and Python metrics are optional. The original dashboard remains available.
 
-Suppose a batch of 50 simulations produces 50 files. One case might still be missing if another ran twice. Add a step that checks case IDs against the expected list, then run training only if that check passes.
+On Windows 11, click the tray icon to check progress, switch workspaces or see what needs attention. The optional portable app uses a local signed handshake. Startup is off by default. The executable is unsigned.
 
----
+<p align="center"><img src="assets/tray-light.png" width="38%" alt="Quest Tray · light"> &nbsp; <img src="assets/tray-dark.png" width="38%" alt="Quest Tray · dark"></p>
+
+[Windows x64 ZIP](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [Install and uninstall](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
+
+<a id="examples"></a>
+
+## Four reproducible examples
+
+From a source checkout, run `npm ci` with Node.js 22+ and follow the links. The first three use local scripts. Each example creates a temporary workspace.
+
+1. [Background task](examples/01-background-task/) checks the output of a single command.
+2. [Parallel workflow](examples/02-workflow/) joins two branches after both succeed.
+3. [Failure and recovery](examples/03-failure-recovery/) blocks publication when output is missing and retries after repair.
+4. [Open simulation](examples/04-cae-simulation/) runs a CalculiX beam study and independently checks the results with cae-lanes.
 
 ## Quick start
+
+> [Upgrading from 0.12.2? Preserve unread notifications before stopping your service.](docs/UPGRADE-0.13.md)
 
 Use Node.js 20 or later and npm. Choose one setup path.
 

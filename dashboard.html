@@ -40,6 +40,7 @@
 <header>
   <h1>quest 仪表盘<small id="qver"></small></h1>
   <span class="note" id="wsl-home"></span>
+<a href="/workbench/" onclick="if(TOKEN)localStorage.setItem('questTok',TOKEN);this.href='/workbench/?ws='+encodeURIComponent(document.getElementById('ws').value)" style="color:inherit">新工作台 ↗</a>
 </header>
 <nav>
   <button data-t="tasks" class="on">任务线</button>
@@ -77,6 +78,23 @@
 </section>
 
 <script>
+function pageRows(rows,key='nodes'){
+  const el=document.getElementById(key);
+  const host=el.closest('table')||el;
+  let bar=document.getElementById(key+'Pages');
+  if(!bar){bar=document.createElement('div');bar.id=key+'Pages';host.before(bar);}
+  const max=Math.max(0,Math.ceil(rows.length/100)-1);
+  const index=Math.min(max,Number(bar.dataset.page||0));
+  bar.hidden=!max;
+  bar.innerHTML='<button class="act" '+(index?'':'disabled')+'>上一页</button>　'+(index+1)+' / '+(max+1)+'　<button class="act" '+(index<max?'':'disabled')+'>下一页</button>';
+  bar.onclick=e=>{
+    if(e.target.tagName!=='BUTTON')return;
+    bar.dataset.page=index+(e.target===bar.firstChild?-1:1);
+    if(key==='govTasks')governanceUI.tasks(lastStatus);else paintRows();
+  };
+  return rows.slice(index*100,index*100+100);
+}
+
 const $ = (s) => document.querySelector(s);
 let TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem('questTok') || '';
 function showTokbar() { const b = document.createElement('div'); b.id = 'tokbar';
@@ -93,7 +111,8 @@ async function api(p) {
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmtSize = (n) => n > 1048576 ? (n/1048576).toFixed(1)+'MB' : n > 1024 ? (n/1024).toFixed(0)+'KB' : n+'B';
-const wslHome = () => '\\\\wsl$\\Ubuntu\\home\\solanine';
+let linuxHome = '\\\\wsl$\\Ubuntu\\home';
+const wslHome = () => linuxHome;
 $('#wsl-home').textContent = 'WSL: ' + wslHome();
 
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
@@ -105,6 +124,8 @@ document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
 
 async function loadWs() {
   const d = await api('/api/workspaces');
+  if(d.wslHome)linuxHome=d.wslHome.replaceAll('/','\\');
+  $('#wsl-home').textContent = 'WSL: ' + wslHome();
   const sel = $('#ws'); sel.innerHTML = '';
   for (const w of d.workspaces) {
     const o = document.createElement('option');
@@ -115,12 +136,23 @@ async function loadWs() {
   if (q) sel.value = q;
   sel.onchange = loadTasks;
 }
+let legacyRevision='',legacyKey='';
 async function loadTasks() {
   const wsKey = $('#ws').value; if (!wsKey) return;
-  const d = await api('/api/status?ws=' + encodeURIComponent(wsKey));
+  const revision=await api('/api/workbench?revision=1&ws='+encodeURIComponent(wsKey)+(legacyKey===wsKey && legacyRevision?'&since='+encodeURIComponent(legacyRevision):''));
+  if(revision.unchanged||wsKey!==$('#ws').value)return;
+  const d = await api('/api/status?ws=' + encodeURIComponent(wsKey)+'&peek=1&ui=1');
+  if(wsKey!==$('#ws').value)return;
+  legacyRevision=revision.version;legacyKey=wsKey;
   $('#ws-title').textContent = d.plan?.workspace || '';
   $('#qver').textContent = d.questVersion || '';
-  $('#nodes').innerHTML = (d.plan?.nodes || []).map((n) => `<tr>
+  const next=JSON.stringify(d.plan?.nodes||[]);
+  if(lastRows===next)return;
+  lastRows=next; rowsCache=d.plan?.nodes||[];paintRows();
+}
+let lastRows='',rowsCache=[];
+function paintRows(){
+  $('#nodes').innerHTML = pageRows(rowsCache).map((n) => `<tr>
     <td>${esc(n.id)}</td>
     <td><span class="st ${n.status}"></span>${esc(n.status)}</td>
     <td>${esc(n.verdict || '')}${n.via ? ' <span class="note">' + esc(n.via) + '</span>' : ''}</td>
@@ -158,21 +190,11 @@ async function flipWs() {
   if (!wsKey) return alert('先选一个工作区');
   const title = document.querySelector('#ws option:checked')?.textContent || wsKey;
   const btn = document.getElementById('flipBtn');
-  if (!confirm('翻页「' + title + '」？
-
-会做三件事：
-1. 导出旧会话为 archive/flip-*.md（可搜索）
-2. 归档全部旧会话
-3. 开新会话（从 research-state.md 恢复）
-
-确定？')) return;
+  if (!confirm('翻页「' + title + '」？\n\n会做三件事：\n1. 导出旧会话为 archive/flip-*.md（可搜索）\n2. 归档全部旧会话\n3. 开新会话（从 research-state.md 恢复）\n\n确定？')) return;
   btn.textContent = '⏳'; btn.disabled = true;
   try {
     const r = await api('/api/flip?ws=' + encodeURIComponent(wsKey), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
-    alert('翻页完成
-导出: ' + (r.exported ? r.exported.sizeMB + 'MB / ' + r.exported.messages + ' 条消息' : '无') + '
-归档: ' + (r.archived ? r.archived.length : 0) + ' 个会话
-新会话: ' + (r.created ? '已创建' : '失败'));
+    alert('翻页完成\n导出: ' + (r.exported ? r.exported.sizeMB + 'MB / ' + r.exported.messages + ' 条消息' : '无') + '\n归档: ' + (r.archived ? r.archived.length : 0) + ' 个会话\n新会话: ' + (r.created ? '已创建' : '失败'));
     loadWs().then(loadTasks);
   } catch (e) { alert('翻页失败: ' + (e.message || e)); }
   btn.textContent = '🔄'; btn.disabled = false;
@@ -190,7 +212,7 @@ async function loadGate() {
 }
 
 loadWs().then(loadTasks);
-setInterval(() => { if ($('#tasks').classList.contains('on')) loadTasks(); }, 10000);
+setInterval(() => { if (!document.hidden && $('#tasks').classList.contains('on')) loadTasks(); }, 10000);
 </script>
 </body>
 </html>
