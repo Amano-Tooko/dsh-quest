@@ -2,18 +2,21 @@
 from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile, ZIP_DEFLATED
-import os, re
+import json, os, re
 
 root = Path(__file__).resolve().parents[1]
-out = root / 'qa/QuestTray-0.13.0-win-x64.zip'
+version = json.loads((root/'package.json').read_text(encoding='utf-8'))['version']
+out = root / f'qa/QuestTray-{version}-win-x64.zip'
 files = {
     'QuestTray.exe': 'qa/QuestTray.exe',
-    'Quest-Demo.cmd': 'qa/Quest-Demo.cmd',
     'README.md': 'desktop/README.md',
     'LICENSE': 'LICENSE',
     **{f'workbench/{f}':f'workbench/{f}' for f in ('app.js','demo.js','index.html','style.css')}
 }
 payload = {k:(root / src).read_bytes() for k,src in files.items()}
+payload['Quest-Demo.cmd'] = b'@echo off\r\nstart "" "%~dp0QuestTray.exe" --demo\r\n'
+if (version + '\0').encode('utf-16le') not in payload['QuestTray.exe']:
+    raise ValueError('Executable version does not match package.json')
 digest = sha256(payload['QuestTray.exe']).hexdigest()
 if digest != (root / 'install/tray.sha256').read_text().strip():
     raise ValueError('Installer manifest mismatch')

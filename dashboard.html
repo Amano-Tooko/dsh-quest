@@ -40,6 +40,7 @@
 <header>
   <h1>quest 仪表盘<small id="qver"></small></h1>
   <span class="note" id="wsl-home"></span>
+<button type="button" onclick="import('/workbench/support.js').then(m=>m.openSupport(TOKEN,document.getElementById('ws').value))">反馈与支持</button>
 <a href="/workbench/" onclick="if(TOKEN)localStorage.setItem('questTok',TOKEN);this.href='/workbench/?ws='+encodeURIComponent(document.getElementById('ws').value)" style="color:inherit">新工作台 ↗</a>
 </header>
 <nav>
@@ -127,7 +128,12 @@ async function loadWs() {
   if(d.wslHome)linuxHome=d.wslHome.replaceAll('/','\\');
   $('#wsl-home').textContent = 'WSL: ' + wslHome();
   const sel = $('#ws'); sel.innerHTML = '';
+  const params=new URLSearchParams(location.search);
+  const primary=new Set(d.mainKeys || []);
+  const requested=params.get('ws');
   for (const w of d.workspaces) {
+    if (primary.size && params.get('all')!=='1' && !primary.has(w.wsKey) && !w.registrationOnly &&
+        w.wsKey!==requested && w.workspace!==requested) continue;
     const o = document.createElement('option');
     o.value = w.wsKey; o.textContent = (w.running ? '▶ ' : '') + (w.title || w.wsKey);
     sel.appendChild(o);

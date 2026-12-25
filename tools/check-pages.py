@@ -48,6 +48,11 @@ with sync_playwright() as pw:
     for i in range(3):p.click('[data-act=advance]')
     assert p.locator('.node.completed').count()==5
     for v in ['issues','activity','stats','resources','summary','tasks','home']:nav(v)
+    if p.locator('#toggle').is_visible():p.click('#toggle')
+    p.click('#sideFoot [data-view=settings]')
+    check()
+    assert not p.locator('[data-act=support]').count()
+    assert not any('/support.js' in s for s in requests)
     p.click('#demoBar [data-act=restart]');p.click('[data-act=play]');p.click('[data-act=play]')
     p.click('.locale')
     p.wait_for_selector('[data-ready]')

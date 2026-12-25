@@ -14,9 +14,9 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Quest Tray")]
 [assembly: System.Reflection.AssemblyProduct("Quest Tray")]
-[assembly: System.Reflection.AssemblyVersion("0.13.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.13.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.13.0")]
+[assembly: System.Reflection.AssemblyVersion("0.13.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.13.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.13.1-rc.1")]
 
 public class Space { public string wsKey, title, workspace; public override string ToString() { return title ?? workspace ?? wsKey; } }
 public class IndexData { public Space[] workspaces; public string active; }
@@ -260,6 +260,101 @@ public partial class QuestTray : Form
         }
         else if (!IsDisposed) { online = false; status = "验证未通过"; UpdateIcon(); }
     }
+    public class SupportInfo {
+        public string version, stable, prompt;
+        public int rating;
+        public int? stars;
+        public bool failed;
+    }
+    async Task<SupportInfo> SupportCall(string action)
+    {
+        string url = origin + "/api/support?op=" + action + (action=="open" ? "&ws="+Uri.EscapeDataString(prefs.ws) : "");
+        using (var req = new HttpRequestMessage(HttpMethod.Post, url)) {
+            await Sign(req);
+            using (var r = await client.SendAsync(req)) {
+                r.EnsureSuccessStatusCode();
+                return json.Deserialize<SupportInfo>(await r.Content.ReadAsStringAsync());
+            }
+        }
+    }
+    Form supportPanel;
+    void ShowSupport()
+    {
+        if (supportPanel!=null) { supportPanel.Activate(); return; }
+        const string repo = "https://github.com/Amano-Tooko/dsh-quest";
+        bool night = prefs.theme=="深色" || (prefs.theme=="跟随系统" && Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1))==0);
+        var surface=C(night?"#162335":"#ffffff");
+        var tint=C(night?"#203249":"#eef4f8");
+        var ink=C(night?"#ebf3fd":"#142841");
+        var key=C(night?"#52debf":"#007865");
+        var f=supportPanel=new Form {Text="Quest · 反馈与支持",BackColor=surface,ForeColor=ink,Font=new Font("Microsoft YaHei UI",10),
+            StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
+            AutoScaleMode=AutoScaleMode.None,ClientSize=new Size(406,382),TopMost=true,KeyPreview=true,AutoScroll=true};
+        f.FormClosed+=(s,e)=>supportPanel=null;
+        f.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)f.Close();};
+        Func<string,int,int,int,Button> button=(text,x,y,width)=>{
+            var b=new Button {Text=text,FlatStyle=FlatStyle.Flat,BackColor=tint,ForeColor=ink,Bounds=new Rectangle(x,y,width,37),Cursor=Cursors.Hand};
+            b.FlatAppearance.BorderSize=0;f.Controls.Add(b);return b;
+        };
+        Func<string,int,int,Label> label=(text,y,width)=>{
+            var l=new Label {Text=text,Bounds=new Rectangle(20,y,width,41),ForeColor=ink};f.Controls.Add(l);return l;
+        };
+        Action<string> browse=url=>{try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch{MessageBox.Show("无法打开浏览器");}};
+        string version=Application.ProductVersion, kind="";
+        var heading=label("反馈与支持",17,230);heading.Font=new Font(f.Font.FontFamily,14,FontStyle.Bold);
+        var ver=label("Quest Tray "+version,54,248);
+        var check=button("检查更新",266,24,120);
+        check.Click+=async(s,e)=>{try{var v=await SupportCall("update");ver.Text=v.failed||v.stable==null?"检查失败":"稳定版 "+v.stable;}catch{ver.Text="暂时无法检查更新";}};
+        label("使用体验如何？",92,360);
+        var hint=label("评分仅保存在本机，与 GitHub Star 无关。",169,370);
+        hint.Font=new Font(f.Font.FontFamily,9);
+        var stars=new Button[5];int rating=0;bool changed=false;
+        Action paint=()=>{for(int i=0;i<5;i++)stars[i].Text=i<rating?"★":"☆";};
+        for(int i=0;i<5;i++){
+            int n=i+1;var b=stars[i]=button("☆",20+i*49,122,44);b.ForeColor=key;b.Font=new Font("Segoe UI Symbol",16);
+            b.Click+=async(s,e)=>{rating=n;changed=true;paint();try{await SupportCall("rate"+n);hint.Text="已保存在本机 · 未发送到 GitHub";}catch{hint.Text="本次评分未保存，请检查本机连接";}};
+        }
+        var bug=button("反馈问题",20,202,177);var feature=button("功能建议",209,202,177);
+        button("社区讨论   ↗",20,248,177).Click+=(s,e)=>browse(repo+"/discussions");
+        button("使用文档   ↗",209,248,177).Click+=(s,e)=>browse(repo+"/blob/main/docs/GUIDE.md");
+        var star=button("☆    GitHub Star",20,302,366);star.ForeColor=Color.White;star.BackColor=C("#087968");
+        star.Click+=(s,e)=>browse(repo);
+        var msg=label("由你在 GitHub 确认点星或提交。",350,366);
+        msg.Font=new Font(f.Font.FontFamily,9);
+        var later=button("稍后再说",20,400,177);var never=button("不再提醒",209,400,177);
+        later.Visible=never.Visible=false;
+        float scale=f.DeviceDpi/96f;
+        Action<int> resize=h=>f.ClientSize=new Size((int)(406*scale),Math.Min((int)(h*scale),Screen.FromControl(f).WorkingArea.Height-60));
+        foreach(var b in new[]{later,never}) b.Click+=async(s,e)=>{
+            try{await SupportCall(b==later?"later":"never");msg.Text="已保存提醒偏好";later.Visible=never.Visible=false;resize(382);}
+            catch{msg.Text="保存失败，请重试";}
+        };
+        Action<bool> edit=isBug=>{
+            kind=isBug?"bug_report.md":"feature_request.md";
+            using(var d=new Form{Text="反馈预览 · 请删除私人信息",StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(386,318),Font=f.Font,BackColor=surface,ForeColor=ink,AutoScaleMode=AutoScaleMode.None}){
+                var body=new TextBox{Multiline=true,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,MaxLength=1200,Bounds=new Rectangle(14,14,358,236),BackColor=tint,ForeColor=ink,
+                  Text=(isBug?"## What happened\r\n\r\n## What did you expect\r\n\r\n## How to reproduce":"## What's the problem\r\n\r\n## What would you like\r\n\r\n## Alternatives considered")+"\r\n\r\nQuest "+version+" · Windows Tray"};
+                var add=new Button{Text="附加评分",Enabled=rating>0,Bounds=new Rectangle(14,264,112,36),FlatStyle=FlatStyle.Flat};
+                add.Click+=(s,e)=>body.AppendText("\r\n"+rating+"/5");
+                var go=new Button{Text="前往 GitHub 确认 ↗",Bounds=new Rectangle(154,264,218,36),FlatStyle=FlatStyle.Flat};
+                go.Click+=(s,e)=>browse(repo+"/issues/new?template="+kind+"&body="+Uri.EscapeDataString(body.Text));
+                d.Controls.AddRange(new Control[]{body,add,go});d.Scale(new SizeF(scale,scale));d.ShowDialog(f);
+            }
+        };
+        bug.Click+=(s,e)=>edit(true);feature.Click+=(s,e)=>edit(false);
+        f.Shown+=async(s,e)=>{
+            try{
+                var info=await SupportCall("open");if(f.IsDisposed)return;
+                version=info.version;ver.Text="Quest "+version;
+                if(!changed){rating=info.rating;paint();}
+                if(info.stars.HasValue)star.Text="☆    GitHub Star    ·    "+info.stars;
+                if(info.prompt!=null){msg.Text=info.prompt;resize(456);later.Visible=never.Visible=true;}
+                var result=await SupportCall("stars");
+                if(!f.IsDisposed&&result.stars.HasValue)star.Text="☆    GitHub Star    ·    "+result.stars;
+            }catch{if(!f.IsDisposed)hint.Text="本机连接不可用，仍可编辑反馈。";}
+        };
+        f.Scale(new SizeF(scale,scale));resize(382);f.Show();
+    }
     void MenuAt(Point pt, bool full)
     {
         var m = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true };
@@ -268,6 +363,7 @@ public partial class QuestTray : Form
         {
             m.Items.Add("Quest   ·   " + status, null, (s, e) => { indexAt = DateTime.MinValue; if (!demo) Poll(); });
             m.Items.Add("打开完整工作台", null, (s, e) => OpenWeb());
+            if (!demo) m.Items.Add("反馈与支持…", null, (s,e) => ShowSupport());
             m.Items.Add("连接其他服务…", null, (s, e) => SelectService());
             m.Items.Add(new ToolStripSeparator());
             var config = new ToolStripMenuItem("设置"); m.Items.Add(config);

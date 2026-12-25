@@ -557,7 +557,7 @@ function settings() {
     ) +
     box(
       '服务与版本',
-      `<div class="data">Quest　v${esc(data.service || '—')}　${demo ? '演示环境 · 无网络请求' : '本机服务'}</div><div class="data">${button('legacy', '版本检查、审批与任务操作', 'link')} ${button('old', '旧版控制台', 'link')}</div>`,
+      `<div class="data">Quest　v${esc(data.service || '—')}　${demo ? '演示环境 · 无网络请求' : '本机服务'}</div><div class="data">${button('legacy', '版本检查、审批与任务操作', 'link')} ${button('old', '旧版控制台', 'link')} ${demo?'':button('support','反馈与支持','link')}</div>`,
     ) +
     box(
       '数据来源',
@@ -806,6 +806,15 @@ async function loadPlugin() {
   }
   if (id === seq) {render();schedulePlugin();}
 }
+let workspaceRows=[], mainKeys=new Set(), showAll=false;
+function workspaceOptions(pinned) {
+  const select=$('#ws');
+  const filtered=mainKeys.size>0 && mainKeys.size<workspaceRows.length;
+  const rows=filtered && !showAll ? workspaceRows.filter(w=>mainKeys.has(w.wsKey)||w.wsKey===pinned) : workspaceRows;
+  select.innerHTML=rows.map(w=>'<option value="'+esc(w.wsKey)+'">'+esc(w.workspace||w.title||w.wsKey)+'</option>').join('');
+  if (filtered) select.add(new Option(showAll?'只看主工作区':'查看全部工作区 ('+workspaceRows.length+')',''));
+  return rows;
+}
 async function start() {
   if (demo) {
     $('#ws').innerHTML = '<option value="demo">工程仿真实验室</option><option value="build">应用发布流水线</option>';
@@ -819,13 +828,14 @@ async function start() {
     window.history.replaceState(null, '', url);
   }
   try {
-    const { workspaces, active } = await api('/api/workbench/index');
+    const index = await api('/api/workbench/index?all=1');
+    const {workspaces,active}=index;
     if (token) localStorage.setItem('questTok', token);
-    const list = workspaces;
-    $('#ws').innerHTML = list
-      .map((w) => `<option value="${esc(w.wsKey)}">${esc(w.workspace || w.title || w.wsKey)}</option>`)
-      .join('');
-    const match = list.find((w) => w.wsKey === ws || w.workspace === ws);
+    workspaceRows=workspaces;
+    mainKeys=new Set(index.mainKeys||[]);
+    const match=workspaces.find(w=>w.wsKey===ws||w.workspace===ws);
+    showAll=false;
+    const list=workspaceOptions(match?.wsKey);
     if (ws && !match) toast('指定工作区不可用，请核对所选工作区');
     ws = (match || list.find((w) => w.wsKey === active) || list[0])?.wsKey || '';
     $('#ws').value = ws;
@@ -957,6 +967,9 @@ document.addEventListener('click', (e) => {
       } else toast('当前为模拟快照');
       break;
     case 'gate':case 'governance':legacy(false,d.act);break;
+    case 'support':
+      if(!demo)import('/workbench/support.js').then(m=>m.openSupport(token,ws,document.documentElement.dataset.theme));
+      break;
     case 'legacy':
       legacy();
       break;
@@ -989,6 +1002,12 @@ document.addEventListener('click', (e) => {
 $('#drawer').onclose = () => logController?.abort();
 $('#search').oninput = () => navigate('tasks');
 $('#ws').onchange = () => {
+  if (!demo && !$('#ws').value) {
+    showAll=!showAll;
+    const rows=workspaceOptions();
+    $('#ws').value=rows.some(w=>w.wsKey===ws)?ws:rows[0].wsKey;
+    if ($('#ws').value===ws) return;
+  }
   ws = $('#ws').value;
   $('#ws').title = $('#ws').selectedOptions[0].textContent;
   seq++;

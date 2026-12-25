@@ -1,0 +1,223 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  color-scheme: light dark;
+  --bg: #f4f7fa;
+  --card: #fff;
+  --ink: #142841;
+  --sub: #556980;
+  --line: #dbe4ec;
+  --accent: #007963;
+  --soft: #e4f6f1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1826;
+    --card: #162336;
+    --ink: #ebf2fb;
+    --sub: #a4b6cc;
+    --line: #2c4056;
+    --accent: #57dabe;
+    --soft: #133b3a;
+  }
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    14px/1.65 'Segoe UI',
+    'Microsoft Yahei',
+    sans-serif;
+}
+header,
+footer,
+.intro,
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header,
+footer {
+  padding: 14px max(5%, (100% - 1100px)/2);
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+strong {
+  font-size: 19px;
+}
+i,
+.icon {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--accent);
+  width: 38px;
+  height: 38px;
+  margin-right: 8px;
+  font-style: normal;
+}
+i {
+  background: #087b69;
+  color: white;
+  font-size: 23px;
+}
+small {
+  color: var(--sub);
+  font-size: 12px;
+  letter-spacing: 1px;
+  font-weight: 500;
+}
+main {
+  width: min(90%, 1100px);
+  margin: 20px auto 150px;
+}
+h1 {
+  font-size: 32px;
+  line-height: 1.35;
+  margin: 6px 0;
+}
+h2 {
+  font-size: 17px;
+  margin: 0;
+}
+p {
+  color: var(--sub);
+  margin: 6px 0 12px;
+}
+#deps {
+  color: var(--sub);
+  font-size: 13px;
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+article,
+#clients,
+#report {
+  padding: 17px 21px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 2px 4px #13294303;
+}
+article:has(.pick:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+article p {
+  margin-top: 12px;
+}
+.tag {
+  color: var(--accent);
+  font-size: 12px;
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 3px 9px;
+}
+svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+input {
+  accent-color: #078770;
+  vertical-align: middle;
+  width: 16px;
+  height: 16px;
+}
+label,
+a {
+  margin-right: 13px;
+  font-size: 13px;
+  cursor: pointer;
+}
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+button,
+select {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 14px;
+  cursor: pointer;
+  font: inherit;
+  max-width: 100%;
+}
+button:hover {
+  border-color: var(--accent);
+}
+#go {
+  background: #007963;
+  color: white;
+  padding: 10px 24px;
+  border: none;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+footer {
+  position: fixed;
+  inset: auto 0 0;
+  border-top: 1px solid var(--line);
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  padding: 14px;
+  border-radius: 10px;
+  max-height: 220px;
+  overflow: auto;
+}
+#report {
+  margin-bottom: 16px;
+}
+progress {
+  accent-color: #078770;
+  width: 100%;
+}
+details {
+  margin-top: 8px;
+}
+summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+@media (max-width: 800px) {
+  #grid {
+    grid-template-columns: 1fr;
+  }
+  article {
+    padding: 16px;
+  }
+  footer {
+    font-size: 12px;
+  }
+  h1 {
+    font-size: 26px;
+  }
+  .row {
+    gap: 6px;
+  }
+}
