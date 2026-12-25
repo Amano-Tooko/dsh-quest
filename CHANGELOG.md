@@ -1,5 +1,14 @@
 # 更新日志 / Changelog
 
+## v0.13.2（2026-12-25）
+
+- 修复 DSH 状态、计划和派发的返回值校验，避免保存或派发成功后误报失败。没有计划时也会显示未读提醒。
+- 按标签取消支持运行中和待执行节点。Windows 探针按 30 秒上限终止，DSH 和 MCP 为清理进程预留时间。
+- 在原生车道预检直接调用的 Node.js 脚本。修正文档读取标题和实验查询空结果提示，保留翻页权限限制。
+- Fixed DSH validation for status, saved plans and dispatched jobs. Unread notices remain visible without a plan.
+- Fixed batch cancellation by tag and aligned probe deadlines across Windows, DSH and MCP.
+- Added preflight checks for direct Node.js scripts on the native lane. Corrected file titles and empty search results. User-only session rollover remains restricted.
+
 ## v0.13.1（2026-12-25）
 
 - 可选组件独立安装，验证成功再切换，保留原有环境和用户文件。
