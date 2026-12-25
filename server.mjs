@@ -3688,6 +3688,29 @@ const pluginView=adapters();
 delete process.env.QUEST_WORKBENCH_DSH_COOKIE;
 const summaries=new Map();
 const listHeaders=workspaceIndex(HOMEOverride);
+
+// Read registrations without loadConvergeState's alias repair, writes or notifications.
+// Ledger keys are lossy: don't guess a parent by splitting a key on hyphens.
+async function primarySpaces(rows) {
+  const fold = key => process.platform === 'win32' ? key.toLowerCase() : key;
+  const roots = new Map();
+  try {
+    const state = JSON.parse(await fs.promises.readFile(CONVERGE_STATE_FILE(), 'utf8'));
+    for (const [key, entry] of Object.entries(state)) {
+      if (entry?.mainSessionId) roots.set(fold(key), '');
+    }
+  } catch { /* Standalone Quest can run without DSH. */ }
+  try {
+    for (const ws of codexPolicy.workspaces({mainOnly:true})) roots.set(fold(wsKeyOf(ws)),ws);
+  } catch { /* A governance read failure must not prevent standalone browsing. */ }
+  const primary=[];
+  for (const row of rows) {
+    const key = fold(row.wsKey);
+    if (row.junk || !roots.has(key)) continue;
+    primary.push(row.workspace || !roots.get(key) ? row : {...row,workspace:roots.get(key)});
+  }
+  return primary;
+}
 function waitEvent(res,ms){
   return new Promise(resolve=>{
     const timer=setTimeout(finish,ms);
@@ -3887,7 +3910,9 @@ const server = http.createServer(async (req, res) => {
     }
     if(req.method==='GET' && u.pathname==='/api/workbench/index'){
       if(actor)return json(403,{error:'dashboard-only'});
-      return json(200,{workspaces:await listHeaders(),active:lastActiveWs});
+      const rows=await listHeaders(), primary=await primarySpaces(rows);
+      const visible=primary.length && u.searchParams.get('all')!=='1' ? primary : rows;
+      return json(200,{workspaces:visible,mainKeys:primary.map(w=>w.wsKey),active:lastActiveWs});
     }
     if(req.method==='GET' && ['/api/workbench/resource','/api/workbench/summary'].includes(u.pathname)){
       if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))
@@ -4313,7 +4338,8 @@ const server = http.createServer(async (req, res) => {
           }
         } catch (err) { log('Codex dashboard: ' + err.message); }
       }
-      return json(200, { workspaces: list, wslHome:wslUnc('/home/'+WSL_USER()), ...(u.searchParams.get('codex') === '1' ? { versions: versionInfo() } : {}) });
+      const mainKeys=(await primarySpaces(list)).map(w=>w.wsKey);
+      return json(200, { workspaces: list, mainKeys, wslHome:wslUnc('/home/'+WSL_USER()), ...(u.searchParams.get('codex') === '1' ? { versions: versionInfo() } : {}) });
     }
     // ── quest_spawn：派一个真子对话（2026-09-22 L3）─────────────────────────
     // 给 AI "派子对话"的动词：建 DSH 会话 + 种子提示（身份/纪律/简报契约）。

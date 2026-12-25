@@ -127,7 +127,12 @@ async function loadWs() {
   if(d.wslHome)linuxHome=d.wslHome.replaceAll('/','\\');
   $('#wsl-home').textContent = 'WSL: ' + wslHome();
   const sel = $('#ws'); sel.innerHTML = '';
+  const params=new URLSearchParams(location.search);
+  const primary=new Set(d.mainKeys || []);
+  const requested=params.get('ws');
   for (const w of d.workspaces) {
+    if (primary.size && params.get('all')!=='1' && !primary.has(w.wsKey) && !w.registrationOnly &&
+        w.wsKey!==requested && w.workspace!==requested) continue;
     const o = document.createElement('option');
     o.value = w.wsKey; o.textContent = (w.running ? '▶ ' : '') + (w.title || w.wsKey);
     sel.appendChild(o);
