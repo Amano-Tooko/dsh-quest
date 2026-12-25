@@ -32,6 +32,11 @@ await new Promise((r) => stub.listen(DSH, '127.0.0.1', r));
 
 const sb = await startSandbox({
   name: 'dsh-session-activity', port: PORT, wsDirs: ['ws'],
+  // Publish the active session before the service's first sweep. Otherwise
+  // the 3 s quiet window can expire during the test's 4 s setup delay.
+  seed({ws}) {
+    sessions = [{ sessionId: 'sess-1', cwd: ws.ws, running: true, updatedAt: Date.now() }];
+  },
   extraConfig: {
     dshBaseUrl: `http://127.0.0.1:${DSH}`,
     dshToken: 'stub-token',
@@ -52,7 +57,6 @@ try {
   await sleep(4000); // 超过静默窗口（3 秒）
 
   // ① 假 DSH 报"这个工作区有会话在跑" → 不该判收敛
-  sessions = [{ sessionId: 'sess-1', cwd: WS, running: true, updatedAt: Date.now() }];
   await waitFor(async () => (await line())?.dsh?.running === 1, 25000, 1000);
   const l1 = await line();
   s.check('① 读到会话 running=1（真的问了 DSH）', l1?.dsh?.running === 1 && l1?.dsh?.total === 1, JSON.stringify(l1?.dsh));
