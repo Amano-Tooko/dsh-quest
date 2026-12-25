@@ -19,7 +19,7 @@ export function killTree(pid) {
 }
 
 /** 起隔离沙箱，返回 { home, ws, api, stop, log }。 */
-export async function startSandbox({ name, port, wsDirs = ['ws'], extraConfig = {} }) {
+export async function startSandbox({ name, port, wsDirs = ['ws'], extraConfig = {}, seed }) {
   const home = path.join(os.tmpdir(), `quest-test-${name}`);
   fs.rmSync(home, { recursive: true, force: true });
   fs.mkdirSync(home, { recursive: true });
@@ -34,6 +34,7 @@ export async function startSandbox({ name, port, wsDirs = ['ws'], extraConfig = 
     dshBaseUrl: 'http://127.0.0.1:1', dshHome: path.join(home, 'test-dsh'), dshToken: 'sandbox-only',
     port, workerBackend: 'off', fixerBackend: 'off', workersEnabled: false, notify: { kind: 'off' }, judge: { graceMs: 0 }, ...extraConfig,
   }, null, 2));
+  seed?.({home,ws});
   const proc = spawn(process.execPath, [SERVER, '--home', home, '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
   let logText = '';
   proc.stdout.on('data', (d) => { logText += d; });

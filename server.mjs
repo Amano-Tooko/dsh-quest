@@ -776,12 +776,35 @@ function laneBypassWarning(node) {
     '建议改用 shell: "wsl"（命令直接写 bash 语句、cwd 用 Linux 路径）。';
 }
 
+// Only a direct, static Node entry point. Do not interpret shell expansions,
+// execute arbitrary plan-provided binaries during plan save, or run the script.
+function nodeEntry(node) {
+  if (node.shell === 'wsl' || !node.command) return;
+  const [exe, script] = shellSplit(node.command);
+  if (!exe || !/^node(?:\.exe)?$/i.test(path.win32.basename(exe)) ||
+      !script || script.startsWith('-') || !/\.[cm]?js$/i.test(script) ||
+      /[$%!*?&|<>]/.test(script)) return;
+  return path.resolve(node.cwd || '.', script);
+}
+
 function preflight(node) {
   const mism = shellMismatchHint(node);
   if (mism) return Promise.resolve({ error: mism });
   const cmd = node.command;
+  const entry = nodeEntry(node);
+  if (entry) {
+    if (!fs.existsSync(entry)) return Promise.resolve({ error: 'Node.js 脚本不存在或不可访问：' + entry });
+    return new Promise(resolve => {
+      execFile(process.execPath, ['--check', entry], {
+        cwd: node.cwd || '.', windowsHide: true, timeout: 12000,
+        env: { ...process.env, NODE_OPTIONS: '' },
+      }, (err, _out, stderr) => resolve(err
+        ? { error: 'Node.js 预检失败：' + String(stderr || err.message).slice(0, 600) }
+        : null));
+    });
+  }
   const pyFile = cmd.match(/\b([\w./\\:-]+\.py)\b/);
-  if (!pyFile) return null; // 非 python 命令不预检
+  if (!pyFile) return null; // 无可识别的脚本入口
   const exe = cmd.trim().split(/\s+/)[0].replace(/^"|"$/g, '');
   const script = pyFile[1];
   if (node.shell === 'wsl') {
@@ -4120,7 +4143,7 @@ const server = http.createServer(async (req, res) => {
       }
       const parsed = parsePlan(body.markdown || '');
       if (parsed.errors.length) return json(400, { ok: false, errors: parsed.errors });
-      // 写入时预检（2026-09-22 用户内测提议）：command 里的 .py 脚本存在性 + py_compile，
+      // 写入时预检（2026-09-22 用户内测提议）：Python 和直接调用的 Node.js 脚本检查，
       // **只警告不拦**——当天实测"plan 三个脚本都不存在，建好了却派不了"，写入时提醒比派发时
       // 才发现省一整轮。并行跑、总预算 ~20s（复用派发预检 preflight()，含车道判断）。
       const warnings = [];
@@ -4130,12 +4153,20 @@ const server = http.createServer(async (req, res) => {
         warnings.push('⚠️ 解析出 0 个节点！节点必须以字面行 ---node: 节点id--- 开头，字段用行首裸 key（command: / cwd: / success: / after: / handoff: |），不要 Markdown 标题或列表符号。当前写入只有背景文字、没有任何可派发节点——请按此格式重写再提交。');
       }
       try {
-        const pyNodes = parsed.nodes.filter((n) => /\b[\w./\\:-]+\.py\b/.test(n.command)).slice(0, 6);
-        if (pyNodes.length) {
-          const results = await Promise.all(pyNodes.map(async (n) => {
-            const script = (n.command.match(/\b([\w./\\:-]+\.py)\b/) || [])[1] || '';
-            const base = path.resolve(n.cwd || '.', script);
-            if (!fs.existsSync(base)) return `${n.id}: 脚本不存在 ${script}（cwd=${n.cwd || '(未写)'}）——先建文件再派发，否则预检必挂`;
+        const checked = new Set();
+        const scripts = parsed.nodes.filter(n => {
+          const entry = nodeEntry(n);
+          if (!entry) return /\b[\w./\\:-]+\.py\b/.test(n.command);
+          if (checked.has(entry)) return false;
+          checked.add(entry);
+          return true;
+        }).slice(0, 6);
+        if (scripts.length) {
+          const results = await Promise.all(scripts.map(async (n) => {
+            if (!nodeEntry(n)) {
+              const script = n.command.match(/\b([\w./\\:-]+\.py)\b/)[1];
+              if (!fs.existsSync(path.resolve(n.cwd || '.', script))) return n.id + ': 脚本不存在 ' + script;
+            }
             const pf = await preflight(n);
             return pf?.error ? `${n.id}: ${String(pf.error).slice(0, 160)}` : '';
           }));
@@ -4778,9 +4809,9 @@ const server = http.createServer(async (req, res) => {
         // mode=read：文本读，大文件截尾
         const st = fs.statSync(p);
         if (st.size > 512 * 1024) {
-          return json(200, { truncated: true, size: st.size, text: readTail(p, 256 * 1024) });
+          return json(200, { path: p, truncated: true, size: st.size, text: readTail(p, 256 * 1024) });
         }
-        return json(200, { truncated: false, size: st.size, text: fs.readFileSync(p, 'utf8') });
+        return json(200, { path: p, truncated: false, size: st.size, text: fs.readFileSync(p, 'utf8') });
       } catch (e) {
         return json(404, { error: `读不到：${String(e?.message || e).slice(0, 120)}` });
       }
@@ -5147,9 +5178,15 @@ const server = http.createServer(async (req, res) => {
       // 在跑的逐个走正常杀树；非终态（pending/frozen/ready）的直接落 cancelled 终态。
       // 典型场景：一批被取代的 quick-xxx_*_* 分散节点，不用一个个挑。
       if (body.tag) {
-        const tag = String(body.tag).toLowerCase();
+        if (typeof body.tag !== 'string' || !body.tag.trim() || body.node)
+          return json(400, { error: '请单独指定非空 tag，不能同时指定 node' });
+        const tag = body.tag.toLowerCase();
         const st = buildState(wsKey);
-        const matched = Object.values(st.nodes || {}).filter((n) => String(n.id ?? '').toLowerCase().includes(tag));
+        // Replay stores identity in the key. A pending plan node may have no events yet.
+        const ids = new Set(Object.keys(st.nodes));
+        if (st.plan) for (const n of parsePlan(st.plan).nodes) if (!n.draft) ids.add(n.id);
+        const matched = [...ids].filter(id => id.toLowerCase().includes(tag))
+          .map(id => ({ id, status: st.nodes[id]?.status ?? 'pending' }));
         const running = matched.filter((n) => n.status === 'running');
         const idle = matched.filter((n) => ['pending', 'frozen', 'ready'].includes(n.status));
         const results = [];
@@ -5157,16 +5194,18 @@ const server = http.createServer(async (req, res) => {
           appendEvent(wsKey, { t: 'node.cancelled', node: n.id, reason: `tag 批量收线(${body.tag})` });
           results.push(`${n.id}: cancelled`);
         }
+        let signalled = 0;
         for (const n of running) {
           const job = activeJobs.get(`${wsKey}|${n.id}`);
           if (job) {
             job.cancelledByHuman = `tag 批量收线: ${String(body.reason || body.tag).slice(0, 120)}`;
             killJobTree(job, job.child.pid);
+            signalled++;
             results.push(`${n.id}: 已发杀树`);
           } else { results.push(`${n.id}: 在跑但不在活动表（等对账）`); }
         }
         writeProgress(wsKey);
-        return json(200, { ok: true, tag: body.tag, matched: matched.length, detail: results.slice(0, 30), note: `匹配 ${matched.length}（杀在跑 ${running.length}，收 idle ${idle.length}）；不匹配的已终态节点不动。` });
+        return json(200, { ok: true, tag: body.tag, matched: matched.length, detail: results.slice(0, 30), note: `匹配 ${matched.length}，已请求终止 ${signalled}，已取消待执行 ${idle.length}，等待对账 ${running.length-signalled}，已终态节点不动。` });
       }
       {
         // 先解析 id：短后缀/片段唯一就当成它；解析不到直接 404，不写账本（防幽灵节点）
@@ -5375,7 +5414,7 @@ const server = http.createServer(async (req, res) => {
       // 看着像"quest 服务不可达"。账本证据：5 条 probe.run 没有配对的 probe.done，其中 4 条是 Linux 路径命令。
       // 修法照抄 run：经 wsl.exe 中继，硬上限交给 Linux 侧 timeout（默认连整个进程组一起杀）。
       const wslLane = argv[0].startsWith('/') || String(cwd).startsWith('/');
-      const secs = wslLane ? 25 : 30;   // WSL 留出中继启动与 kill 的余量，保证早于插件侧 35s
+      const secs = wslLane ? 25 : 30;   // WSL 的 timeout -k 5 先处理 Linux 进程组。
       let spawnErr = null;
       let child;
       if (wslLane) {
@@ -5392,7 +5431,7 @@ const server = http.createServer(async (req, res) => {
       const killer = setTimeout(() => {   // Windows 侧兜底：WSL 车道留给 Linux 侧 timeout 先动手
         killed = true;
         try { execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], () => {}); } catch {}
-      }, (secs + 15) * 1000);
+      }, (wslLane ? secs + 15 : secs) * 1000);
       const code = await new Promise((resolve) => {
         child.on('exit', resolve);
         child.on('error', (e) => { spawnErr = e; resolve(null); });
@@ -5404,7 +5443,7 @@ const server = http.createServer(async (req, res) => {
         appendEvent(wsKey, { t: 'probe.error', error: why });
         return json(200, { ok: false, secs, error: why });
       }
-      const timedOut = wslLane ? (code === 124 || code === 137) : killed;
+      const timedOut = killed || (wslLane && (code === 124 || code === 137));
       appendEvent(wsKey, { t: 'probe.done', code, ms: Date.now() - startedAt, killed: timedOut || undefined });
       return json(200, { ok: true, code, killed: timedOut, secs, ms: Date.now() - startedAt, log: readTail(logFile, 8192), logFile });
     }

@@ -32,7 +32,7 @@ async function questCall(cfg, path, init = {}, timeoutMs = 4000) {
       signal: ac.signal,
     });
     const json = await resp.json().catch(() => ({}));
-    if (!resp.ok) return { error: json.error || `HTTP ${resp.status}`, ...(json.hint ? { hint: json.hint } : {}), ...(json.dropped ? { dropped: json.dropped } : {}) };
+    if (!resp.ok) return { error: json.error || (Array.isArray(json.errors) && json.errors.join('、')) || `HTTP ${resp.status}`, ...(json.hint ? { hint: json.hint } : {}), ...(json.dropped ? { dropped: json.dropped } : {}) };
     return json;
   } catch (err) {
     // 区分「本工具等超时」与「服务真连不上」——以前一律说"服务不可达"，把人误导成 quest 挂了；
@@ -109,12 +109,14 @@ function apply(ctx, config = {}) {
       force: { type: 'boolean', description: '确认丢弃旧计划里未完成的节点（默认 false）。仅在收到 409 且确认要丢弃时传 true。' },
     },
     output: {
-      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' }, nodes: { type: 'array', items: { type: 'string' } }, errors: { type: 'array', items: { type: 'string' } }, workspace: { type: 'string' }, error: { type: 'string' }, hint: { type: 'string' }, archived: { type: 'string' }, dropped: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, status: { type: 'string' } } } } } },
-      render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 计划未替换：${v.error}${v.hint ? `\n${v.hint}` : ''}` : `任务线已保存，节点：${(v.nodes || []).join(', ')}` }],
+      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' }, planId: { type: 'string' }, owner: { type: 'string' }, codexReceipt: { type: 'object', additionalProperties: true },
+        warnings: { type: 'array', items: { type: 'string' } },
+        nodes: { type: 'array', items: { type: 'string' } }, errors: { type: 'array', items: { type: 'string' } }, workspace: { type: 'string' }, error: { type: 'string' }, hint: { type: 'string' }, archived: { type: 'string' }, dropped: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, status: { type: 'string' } } } } } },
+      render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 计划未替换：${v.error}${v.hint ? `\n${v.hint}` : ''}` : `任务线已保存，节点：${(v.nodes || []).join(', ')}${v.warnings?.length ? '\n⚠️ ' + v.warnings.join('\n⚠️ ') : ''}` }],
     },
     execute: async (args, exec) => questCall(cfg(), `/api/plan?ws=${encodeURIComponent(wsOf(args, exec))}`, {
       method: 'POST', body: JSON.stringify({ markdown: String(args.markdown || ''), ...(args.force === true ? { force: true } : {}), ...(sessOf(exec) ? { dispatchedBy: sessOf(exec) } : {}) }),
-    }, 8000),
+    }, 25000), // Plan preflight can take up to 15 s.
   }));
 
   ctx.tools.register(defineTool({
@@ -125,8 +127,8 @@ function apply(ctx, config = {}) {
       ws: { type: 'string', description: '工作区绝对路径（缺省=当前会话 cwd，一般不用传）' },
     },
     output: {
-      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' }, jobId: { type: 'string' }, error: { type: 'string' }, hint: { type: 'string' } } },
-      render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 未派发：${v.error}${v.hint ? `\n${v.hint}` : ''}` : `已派发 ${v.jobId}（后台执行中，完成后自动通知）` }],
+      schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' }, jobId: { type: 'string' }, nodeId: { type: 'string' }, kind: { type: 'string' }, error: { type: 'string' }, hint: { type: 'string' } } },
+      render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 派发请求异常：${v.error}${v.hint ? `\n${v.hint}` : ''}` : `已派发 ${v.jobId}（后台执行中，完成后自动通知）` }],
     },
     execute: async (args, exec) => questCall(cfg(), `/api/dispatch?ws=${encodeURIComponent(wsOf(args, exec))}`, {
       method: 'POST', body: JSON.stringify({ node: String(args.node || ''), ...(sessOf(exec) ? { dispatchedBy: sessOf(exec) } : {}) }),
@@ -200,7 +202,7 @@ function apply(ctx, config = {}) {
     execute: async (args, exec) => questCall(cfg(), `/api/probe?ws=${encodeURIComponent(wsOf(args, exec))}`, {
       method: 'POST',
       body: JSON.stringify({ command: String(args.command || ''), cwd: String(args.cwd || wsOf(args, exec)), ...(sessOf(exec) ? { dispatchedBy: sessOf(exec) } : {}) }),
-    }, 35000),
+    }, 55000), // Includes older servers’ 45 s watchdog and cleanup.
   }));
 
   ctx.tools.register(defineTool({
@@ -242,7 +244,7 @@ function apply(ctx, config = {}) {
     ].join(' '),
     parameters: {
       hypothesis: { type: 'string', description: '跑之前的假设：想验证什么、预期长什么样（≤800 字）' },
-      metrics: { type: 'object', description: '数值结果对象，如 {"val_loss": 0.123, "seed": 42}（值取 number）' },
+      metrics: { type: 'object', additionalProperties: true, description: '数值结果对象，如 {"val_loss": 0.123, "seed": 42}（值取 number）' },
       conclusion: { type: 'string', description: '一句话结论：支持/推翻了假设，下一步指向哪（≤800 字）' },
       config: { type: 'string', description: '关键配置摘要：超参/数据版本/模型变体（≤800 字）' },
       direction: { type: 'string', description: '方向标签，如 "force-recon"（跨实验比较用）' },
@@ -279,7 +281,7 @@ function apply(ctx, config = {}) {
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' }, total: { type: 'number' }, experiments: { type: 'array', items: { type: 'object', additionalProperties: true } }, error: { type: 'string' } } },
-      render: (_a, v) => {
+      render: (args, v) => {
         if (!v.ok) return [{ type: 'text', text: `⚠️ 查询失败：${v.error || '未知原因'}` }];
         const rows = (v.experiments || []).map((e) => [
           `📓 ${e.exp} · ${e.at?.slice(0, 16)} · [${e.verdict || 'manual'}] ${e.title || e.node || ''}`,
@@ -289,7 +291,7 @@ function apply(ctx, config = {}) {
           e.conclusion ? `  结论: ${String(e.conclusion).slice(0, 120)}` : '',
           `  环境: ${e.env?.interpreter || '?'} ${e.env?.version || ''} git=${e.env?.git ?? 'null'}`,
         ].filter(Boolean).join('\n'));
-        return [{ type: 'text', text: `共 ${v.total} 条（显示 ${rows.length}）：\n${rows.join('\n\n') || '（登记簿为空——跑实验收尾记得 quest_exp_log）'}`.slice(0, 8000) }];
+        return [{ type: 'text', text: `共 ${v.total} 条（显示 ${rows.length}）：\n${rows.join('\n\n') || (args?.q || args?.direction ? '（没有匹配当前筛选条件的记录）' : '（登记簿为空——跑实验收尾记得 quest_exp_log）')}`.slice(0, 8000) }];
       },
     },
     execute: async (args, exec) => {
@@ -334,7 +336,7 @@ function apply(ctx, config = {}) {
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: { path: { type: 'string' }, entries: { type: 'array', items: { type: 'object', additionalProperties: true } }, text: { type: 'string' }, truncated: { type: 'boolean' }, error: { type: 'string' } } },
-      render: (_a, v) => [{ type: 'text', text: v.error ? `读取失败：${v.error}` : v.entries ? `📁 ${v.path}\n${v.entries.slice(0, 30).map((e) => `${e.dir ? '[D]' : '   '} ${e.name}${e.dir ? '' : ' · ' + Math.round((e.size || 0) / 1024) + 'KB'}`).join('\n')}${v.entries.length > 30 ? `\n…共 ${v.entries.length} 项` : ''}` : `📄 ${v.path}${v.truncated ? '（已截尾）' : ''}\n${String(v.text || '').slice(0, 3000)}` }],
+      render: (args, v) => [{ type: 'text', text: v.error ? `读取失败：${v.error}` : v.entries ? `📁 ${v.path}\n${v.entries.slice(0, 30).map((e) => `${e.dir ? '[D]' : '   '} ${e.name}${e.dir ? '' : ' · ' + Math.round((e.size || 0) / 1024) + 'KB'}`).join('\n')}${v.entries.length > 30 ? `\n…共 ${v.entries.length} 项` : ''}` : `📄 ${v.path || args?.path || '文件'}${v.truncated ? '（已截尾）' : ''}\n${String(v.text || '').slice(0, 3000)}` }],
     },
     execute: async (args) => questCall(cfg(), `/api/files?mode=${encodeURIComponent(String(args.mode || 'list'))}&path=${encodeURIComponent(String(args.path || ''))}`, undefined, 20000),
   }));
@@ -366,16 +368,10 @@ function apply(ctx, config = {}) {
 
   ctx.tools.register(defineTool({
     name: 'quest_flip',
-    description: [
-      '翻页：归档本工作区全部会话并开新会话（大上下文对话该翻篇时用——省 token 且恢复有保障）。',
-      '标准流程：①你先自己把工作区的 research-state.md 按 9 节模板重写好（目标/已定决策/进度/产物清单/坑/在跑/待办/用户口径/下一步，写详细不写客气话）；',
-      '②再以 handoff:false 调用本工具（交接已写好，跳过提示其它会话）。',
-      '只在用户明确要求翻页时调用。它会归档包括你自己在内的全部会话（归档≠删除，archive/flip-*.md 留全文）。',
-      '新会话会被注入恢复提示：读交接 → quest_status → 向用户复述确认后才动手。',
-    ].join(' '),
+    description: '【已禁用直调】翻页涉及全部会话，仅允许用户本人在 QQ 发「/q翻页」。AI 不得直调。需要交接时可准备 research-state.md 并请用户决定。',
     parameters: {
       ws: { type: 'string', description: '工作区绝对路径（一般=当前 cwd）' },
-      handoff: { type: 'boolean', description: 'false=交接已由你写好（推荐流程）；缺省 true=让最活跃的老会话写（多等 1~2 分钟）' },
+      handoff: { type: 'boolean', description: '兼容旧参数，不能授权 AI 翻页' },
     },
     output: {
       // 2026-09-16 修：以前把 archived 声明成 number，但 /api/flip 返回的是**会话 id 数组** ⇒
@@ -532,13 +528,13 @@ function apply(ctx, config = {}) {
         if (v.error) return [{ type: 'text', text: `查询失败：${v.error}` }];
         const upd = v.updateAvailable ? `📦 quest 新版本 v${v.updateAvailable.latest} 可用（当前 v${v.updateAvailable.current}）——转告用户即可，升级由基础设施侧执行。\n` : '';
         const nodes = v.plan?.nodes || [];
-        if (!nodes.length) return [{ type: 'text', text: `${upd}当前工作区没有任务线计划。先用 quest_plan 写一个。` }];
+        const unread = (v.unread || []).map((u) => `${u.node}:${u.verdict}`).join('、');
+        if (!nodes.length) return [{ type: 'text', text: `${upd}${unread ? '📣 自上次查看：' + unread + '\n' : ''}当前工作区没有任务线计划。先用 quest_plan 写一个。` }];
         const asOf = v.asOf ? `（快照 ${v.asOf.slice(11, 19)}Z）` : '';
         const vb = v.line?.verdictBuckets;
         const head = vb ? `四类计数：✅ok ${vb.ok}｜⚠️suspect(记账) ${vb.suspect}｜❌crash(脚本) ${vb.crash}｜🛠infra(超时/终止) ${vb.infra}` : '';
         const line = (n) => `- ${n.id}: ${n.status}${n.verdict ? `（${n.verdict}${n.via ? '/' + n.via : ''}）` : ''}${n.runSeconds != null ? ` 运行${n.runSeconds}s` : ''}${n.summary ? `\n  总结：${String(n.summary).slice(0, 300)}` : ''}`;
         const roleTag = v.role === 'main' ? '【身份：主对话】' : v.role === 'subagent' ? '【身份：子对话】' : '';
-        const unread = (v.unread || []).map((u) => `${u.node}:${u.verdict}`).join('、');
         // 全量落盘（供翻旧账）：写进工作区固定文件名，渲染里只给指针
         try {
           const cwd = String(args?.ws || v.plan?.workspace || '');
@@ -565,7 +561,15 @@ function apply(ctx, config = {}) {
         return [{ type: 'text', text }];
       },
     },
-    execute: async (args, exec) => questCall(cfg(), `/api/status?ws=${encodeURIComponent(wsOf(args, exec))}${sessOf(exec) ? `&sessionId=${encodeURIComponent(sessOf(exec))}` : ''}`),
+    execute: async (args, exec) => {
+      const query = new URLSearchParams({ ws: wsOf(args, exec) });
+      const sid = sessOf(exec);
+      if (sid) query.set('sessionId', sid);
+      const data = await questCall(cfg(), '/api/status?' + query);
+      // An optional object can be omitted, but DSH rejects an explicit null.
+      if (data.updateAvailable === null) delete data.updateAvailable;
+      return data;
+    },
   }));
 
   ctx.tools.register(defineTool({

@@ -558,7 +558,7 @@ questTool(
     ws: z.string().optional().describe('工作区绝对路径'),
   },
   async ({ command, cwd, ws }) => {
-    const r = await q('POST', `/api/probe?ws=${encodeURIComponent(ws || cwd)}`, { command, cwd }, 40000);
+    const r = await q('POST', `/api/probe?ws=${encodeURIComponent(ws || cwd)}`, { command, cwd }, 55000);
     return r.error ? fail(r) : ok(r);
   },
 );
