@@ -16,7 +16,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("Quest Tray")]
 [assembly: System.Reflection.AssemblyVersion("0.13.1.0")]
 [assembly: System.Reflection.AssemblyFileVersion("0.13.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.13.1-rc.1")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.13.1")]
 
 public class Space { public string wsKey, title, workspace; public override string ToString() { return title ?? workspace ?? wsKey; } }
 public class IndexData { public Space[] workspaces; public string active; }

@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## v0.13.1（2026-12-25）
+
+- 可选组件独立安装，验证成功再切换，保留原有环境和用户文件。
+- 工作区选择器优先显示已登记工作区，历史记录仍可查看。
+- 托盘和网页工作台增加反馈入口。评分默认仅保存在本机，提交前可预览并自行确认。
+- Optional installs now use isolated environments. The workspace picker prioritizes registered workspaces and keeps history accessible. Feedback drafts are editable and ratings stay local by default.
+
 ## v0.13.0（2026-12-25）
 
 - 普通未读队列持久化。[停服前迁移 / Preserve unread messages before stopping 0.12.2](docs/UPGRADE-0.13.md)

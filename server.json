@@ -6,13 +6,13 @@
     "url": "https://github.com/Amano-Tooko/dsh-quest",
     "source": "github"
   },
-  "version": "0.13.1-rc.1",
+  "version": "0.13.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "dsh-quest-service",
-      "version": "0.13.1-rc.1",
+      "version": "0.13.1",
       "transport": {
         "type": "stdio"
       },
