@@ -87,7 +87,7 @@ let view = 'home',
   plugins = {},
   connected = false;
 let token = demo ? '' : params.get('token') || localStorage.getItem('questTok') || '',
-  ws = demo ? 'demo' : params.get('ws') || '',
+  ws = demo ? (params.get('case') === 'build' ? 'build' : 'demo') : params.get('ws') || '',
   controller,
   seq = 0;
 let theme = demo ? 'light' : localStorage.getItem('questTheme') || 'auto';
@@ -635,7 +635,7 @@ function render() {
   if (demo)
     set(
       $('#demoBar'),
-      `<span class="row">${ic('layers', 16)} <b>演示模式</b> · 模拟数据</span><span class="step">${step + 1} / 7　${['启动建模', '并行派发', '多任务运行', '验收失败 · 下游冻结', '修复并重试', '恢复验收', '交付报告'][step]}</span>${button('play', playing ? '暂停' : '播放', playing ? 'pause' : 'play', '')}${button('advance', '下一步', 'right', '')}${button('restart', '重播', 'refresh', '')}`,
+      `<span class="row">${ic('layers', 16)} <b>演示模式</b> · 模拟数据</span><span class="step">${step + 1} / 7　${[ws === 'build' ? '准备构建环境' : '启动建模', '并行派发', '多任务运行', '验收失败 · 下游冻结', '修复并重试', '恢复验收', ws === 'build' ? '打包交付' : '交付报告'][step]}</span>${button('play', playing ? '暂停' : '播放', playing ? 'pause' : 'play', '')}${button('advance', '下一步', 'right', '')}${button('restart', '重播', 'refresh', '')}`,
     );
   const desc = {
     home: '当前工作区 · 实时任务与执行动态',
@@ -720,13 +720,16 @@ function demoStep(next) {
   const sim = sample(next);
   if (ws === 'build') {
     sim.title = '应用发布流水线';
-    const names = {geometry:'准备构建环境','mesh-a':'单元测试','mesh-b':'集成测试',check:'检查测试报告',report:'打包交付'};
+    const names = {geometry:'准备构建环境','mesh-a':'单元测试','mesh-b':'集成测试',check:'检查测试报告',report:'打包交付',
+      audit:'检查依赖',quality:'代码检查',review:'确认发布版本',export:'生成更新日志'};
     for (const n of sim.nodes) {
-      n.title = names[n.id] || '构建检查 · ' + n.id;
+      n.title = names[n.id] || ['检查依赖','代码检查','生成更新日志','打包交付'][Number(n.id.split('-').pop()) % 4];
+      if (n.agent === 'Solver') n.agent = 'CI';
+      if (n.id === 'quality') n.detail = '缺少检查摘要';
       if (n.id === 'check' && n.detail) n.detail = '集成测试未通过';
       if (n.id === 'mesh-b' && n.detail) n.detail = '缺少测试报告 junit.xml';
     }
-    plugins.summary.tasks = [{title:'集成测试',status:sim.nodes[2].status,next:'检查测试报告'}];
+    plugins.summary.tasks = [{title:'集成测试',status:labels[sim.nodes[2].status],next:'检查测试报告'}];
     plugins.resource.tasks.forEach((n,i)=> n.name = ['unit.py','integration.py','publish.py'][i]);
   }
   install(sim);
@@ -806,6 +809,7 @@ async function loadPlugin() {
 async function start() {
   if (demo) {
     $('#ws').innerHTML = '<option value="demo">工程仿真实验室</option><option value="build">应用发布流水线</option>';
+    $('#ws').value = ws;
     demoStep(step);
     return;
   }
@@ -998,6 +1002,9 @@ $('#ws').onchange = () => {
   if (demo) {
     $('#drawer').close();
     playing = false;
+    if (document.querySelector('.locale')) {
+      history.replaceState(null, '', '?case=' + (ws === 'build' ? 'build' : 'simulation'));
+    }
     $('#search').value = '';
     filter = 'all'; page = 0;
     demoStep(step);

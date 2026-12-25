@@ -296,5 +296,10 @@
   "统一材料参数与单位": "Align units and materials",
   "执行工作台": "Workbench",
   "导航": "Navigation",
-  "搜索任务": "Search tasks"
+  "搜索任务": "Search tasks",
+  "检查依赖": "Check dependencies",
+  "代码检查": "Lint",
+  "确认发布版本": "Confirm release version",
+  "生成更新日志": "Generate changelog",
+  "缺少检查摘要": "Missing lint summary"
 }

@@ -6,7 +6,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
  browser=pw.chromium.launch(channel='msedge',headless=True)
  page=browser.new_page(viewport={'width':1440,'height':1000})
  requests=[]; page.on('request',lambda r:requests.append(r.url))
- page.goto(Path('workbench/index.html').resolve().as_uri())
+ Path('qa').mkdir(exist_ok=True)
+ page.goto(Path('workbench/index.html').resolve().as_uri()+'?case=build')
  page.wait_for_selector('[data-ready]')
  frames=[]
  def hold(selector=None,duration=1.35):

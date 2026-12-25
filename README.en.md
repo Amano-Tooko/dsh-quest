@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/en/"><strong>Live Demo</strong></a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">Issues</a>
@@ -31,10 +31,10 @@
 ---
 
 <p align="center">
-  <a href="https://amano-tooko.github.io/dsh-quest/en/"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
-  <sub>Try a failed check, repair and retry. Synthetic data only. No account or API key.</sub>
+  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>Step through a failed integration test, a retry and packaging. Synthetic data only. <a href="https://amano-tooko.github.io/dsh-quest/en/?case=simulation">Engineering simulation</a></sub>
 </p>
-<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/en/"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
 ## Why Quest
 

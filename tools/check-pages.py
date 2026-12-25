@@ -27,9 +27,15 @@ with sync_playwright() as pw:
         assert not errors,errors
     check()
     if online:p.screenshot(path=f'qa/pages-{w}.png')
-    p.select_option('#ws','build')
+    assert p.input_value('#ws')=='build'
     assert 'integration tests' in p.locator('body').inner_text().lower() or '集成测试' in p.locator('body').inner_text()
+    p.goto(base+lang+'?case=simulation')
+    p.wait_for_selector('[data-ready]')
+    assert p.input_value('#ws')=='demo'
+    p.select_option('#ws','build')
+    assert p.url.endswith('?case=build')
     p.select_option('#ws','demo')
+    assert p.url.endswith('?case=simulation')
     p.click('[data-act=advance]')
     def nav(v):
         if p.locator('#toggle').is_visible():p.click('#toggle')
@@ -45,6 +51,7 @@ with sync_playwright() as pw:
     p.click('#demoBar [data-act=restart]');p.click('[data-act=play]');p.click('[data-act=play]')
     p.click('.locale')
     p.wait_for_selector('[data-ready]')
+    assert p.input_value('#ws')=='demo'
     assert p.evaluate('document.documentElement.lang')==('zh-CN' if lang else 'en')
     assert not errors and all(s.startswith(base) and '/api/' not in s for s in requests),(errors,requests)
     print('PASS',w,lang or 'zh',len(requests),'static requests')

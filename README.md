@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/"><strong>Live Demo</strong></a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><strong>应用发布流水线</strong></a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">反馈</a>
@@ -35,10 +35,10 @@
 ---
 
 <p align="center">
-  <a href="https://amano-tooko.github.io/dsh-quest/"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
-  <sub>点击「下一步」，看一次验收失败、下游冻结、修复和重新验收。使用模拟数据，无需登录或密钥。</sub>
+  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>点击「下一步」，看集成测试失败后，Quest 如何暂停后续任务、重试并完成打包。演示使用模拟数据。 <a href="https://amano-tooko.github.io/dsh-quest/?case=simulation">工程仿真实验室</a></sub>
 </p>
-<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
 ## 为什么用 Quest
 

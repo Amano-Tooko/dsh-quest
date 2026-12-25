@@ -16,12 +16,12 @@ for(const en of [false,true]){
     }
     if(file==='app.js'){
       source=source.replace(/demo =\s*location\.protocol[\s\S]*?;/,'demo = true;')
-        .replace("new URLSearchParams(location.search)","new URLSearchParams()")
+        .replace("new URLSearchParams(location.search)", "new URLSearchParams({case: new URLSearchParams(location.search).get('case') === 'simulation' ? 'simulation' : 'build'})")
         .replace(/localStorage\.getItem\('[^']+'\)/g,'null')
         .replace(/localStorage\.setItem\([^;]+\);/g,'void 0;')
         .replace(/async function api\([\s\S]*?\n}/,'async function api(){throw Error("Offline demo");\n}')
         .replace('<b>演示模式</b>', '<b>演示模式</b>')
-        .replace(' · 模拟数据</span>', ' · 模拟数据</span><a class="locale" href="'+(en?'../':'./en/')+'">'+(en?'&#31616;&#20307;&#20013;&#25991;':'English')+'</a>');
+        .replace(' · 模拟数据</span>', ' · 模拟数据</span><a class="locale" href="'+(en?'../':'./en/')+'?case=${ws === "build" ? "build" : "simulation"}">'+(en?'&#31616;&#20307;&#20013;&#25991;':'English')+'</a>');
       if(!source.includes('demo = true;')||/localStorage|fetch\(|localhost|127\.0\.0\.1/.test(source))throw Error('Static isolation check failed');
     }
     if(en && file!=='style.css')source=source.replace(/[一-鿿]+/gu,word=>{
