@@ -73,7 +73,7 @@ On Windows 11, click the tray icon to check progress, switch workspaces or see w
 
 <p align="center"><img src="assets/tray-light.png" width="38%" alt="Quest Tray · light"> &nbsp; <img src="assets/tray-dark.png" width="38%" alt="Quest Tray · dark"></p>
 
-[Windows x64 ZIP · v0.13.0](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.0/QuestTray-0.13.0-win-x64.zip) · [Install and uninstall](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.0)
+[Windows x64 ZIP · v0.13.1](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.1/QuestTray-0.13.1-win-x64.zip) · [Install and uninstall](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.1)
 
 <a id="examples"></a>
 

@@ -8,12 +8,14 @@ const exe = process.env.QUEST_TRAY_EXE || path.resolve(import.meta.dirname, '../
 const expected = fs.readFileSync(new URL('./tray.sha256', import.meta.url), 'utf8').trim();
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 // Only advance this pin after verifying the public ZIP and its embedded executable.
-const published = '0.13.0';
+const published = '0.13.1';
 const releases = 'https://github.com/Amano-Tooko/dsh-quest/releases';
-const stable = 'd6bf97bd7ec8e189c02bddfe0f8e327b8dca8c3ab70a64f52c693b0543037320';
+const stable = '061815abaae8b5fb5c9402d10dae48a2f8fc502c1f1c3b533b88e31502fa3988';
+const previous = 'd6bf97bd7ec8e189c02bddfe0f8e327b8dca8c3ab70a64f52c693b0543037320';
 function release(data) {
   const digest = sha(data);
   if (digest === stable) return published;
+  if (digest === previous) return '0.13.0';
   if (digest === expected)
     return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version;
 }
