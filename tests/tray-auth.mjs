@@ -30,6 +30,15 @@ try {
  await reject(route+'?ws=other',sign(route));
  for(const path of ['/api/status?ws=ws','/api/dispatch','/api/codex-receipts'])await reject(path,sign(path));
  await reject(route,sign(route),'POST');
+ const endpoint='/api/support?op=rate4';
+ await reject(endpoint,sign(endpoint),'POST');
+ const stamp=Date.now(),salt=nonce();
+ const signed={'x-quest-tray':[stamp,salt,mac('quest.tray.support.v1',id.instance,port,stamp,salt,endpoint)].join('.')};
+ await reject('/api/dispatch',signed,'POST');
+ await reject(endpoint.replace('4','5'),signed,'POST');
+ const rating=await fetch(origin+endpoint,{method:'POST',headers:signed});
+ assert.equal((await rating.json()).rating,4);
+ await reject(endpoint,signed,'POST');
  assert(!sandbox.log().includes(sandbox.token.slice(0,12)));
  console.log('PASS identity, scope, expiry, replay, endpoint binding and redaction');
 } finally{sandbox.stop();}

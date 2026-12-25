@@ -183,7 +183,8 @@
 <details id="versions">
   <summary>Quest 版本信息　<span class="mut" id="vSummary"></span></summary>
   <div class="vrow">
-    <span>后台服务<b id="vSvc">未知</b></span>
+    <button type="button" onclick="import('/workbench/support.js').then(m=>m.openSupport(TOKEN,document.getElementById('ws').value))">反馈与支持</button>
+<span>后台服务<b id="vSvc">未知</b></span>
     <span title="仅统计最近 15 分钟主动上报版本的桥，旧桥可能不会上报">MCP 桥（近 15 分钟）<b id="vBridge">未知</b></span>
     <span>最新稳定版<b id="vStable">未检查</b></span>
   </div>

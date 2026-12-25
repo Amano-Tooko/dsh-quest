@@ -60,7 +60,7 @@ public partial class QuestTray
         Identity id = await Verify(http, endpoint, key);
         var at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         string nonce = Guid.NewGuid().ToString("N");
-        var digest = Mac(key, "quest.tray.get.v1", id.instance, req.RequestUri.Port.ToString(), at, nonce, req.RequestUri.PathAndQuery);
+        var digest = Mac(key, req.Method == HttpMethod.Post ? "quest.tray.support.v1" : "quest.tray.get.v1", id.instance, req.RequestUri.Port.ToString(), at, nonce, req.RequestUri.PathAndQuery);
         req.Headers.Add("x-quest-tray", at + "." + nonce + "." + digest);
     }
     Task Sign(HttpRequestMessage req) { return SignFor(client, req, origin, home); }

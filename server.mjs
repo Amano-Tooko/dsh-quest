@@ -3035,19 +3035,21 @@ function pkgVersion() {
   catch { return '0'; }
 }
 const QUEST_VERSION = pkgVersion();
+import {support} from './lib/support.mjs';
 const QUEST_REPO = 'Amano-Tooko/dsh-quest';
+const feedback=support(HOMEOverride,QUEST_REPO,QUEST_VERSION);
 let updateInfo = null; // {current, latest, notified} 挂到 /api/status
 function updateCheckStateFile() { return path.join(HOMEOverride, 'update-check-state.json'); }
 /** latest 是不是比 current 新：逐段比数字。本地领先于 GitHub 最新 Release 时（比如刚发版、Release 还没建）不算有更新。 */
 function newerVersion(latest, current) {
-  const a = String(latest).split('.').map(Number), b = String(current).split('.').map(Number);
+  const a = String(latest).split('.').map(Number), b = String(current).split('-')[0].split('.').map(Number);
   for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); }
-  return false;
+  return String(current).includes('-') && !String(latest).includes('-');
 }
 const stablePattern = /^(?:0|[1-9]\d{0,7})\.(?:0|[1-9]\d{0,7})\.(?:0|[1-9]\d{0,7})$/;
 const bridges = new Map();
 function observeBridge(v) {
-  if (!v || !stablePattern.test(v)) return;
+  if (!v || (!stablePattern.test(v) && !(/^\d+\.\d+\.\d+-rc\.\d+$/.test(v) && v===QUEST_VERSION))) return;
   bridges.delete(v);
   bridges.set(v, Date.now());
   if (bridges.size > 16) bridges.delete(bridges.keys().next().value);
@@ -3736,7 +3738,7 @@ const server = http.createServer(async (req, res) => {
     if(req.method==='GET' && u.pathname==='/workbench'){
       res.writeHead(302,{location:'/workbench/'+u.search,'referrer-policy':'no-referrer'});return res.end();
     }
-    if(req.method==='GET' && /^\/workbench\/(?:index\.html|app\.js|demo\.js|style\.css)?$/.test(u.pathname)){
+    if(req.method==='GET' && /^\/workbench\/(?:index\.html|app\.js|support\.js|demo\.js|style\.css)?$/.test(u.pathname)){
       const file=u.pathname.slice(11)||'index.html';
       const type={'.js':'text/javascript','.html':'text/html','.css':'text/css'}[path.extname(file)];
       const bytes=await fs.promises.readFile(path.join(import.meta.dirname,'workbench',file));
@@ -3852,6 +3854,18 @@ const server = http.createServer(async (req, res) => {
     // 2026-11-30：MCP 桥的探活专用——只证明"进程活着、事件循环能应答、令牌对"，不做任何账本计算。
     // 此前桥拿 /api/status 当探活（限 1.5 秒），而大工作区的 status 要算几秒，于是每次工具调用
     // 都被自己的探活挡住，报"服务正忙"（DSH 那边的指令投不出去）。
+    if (req.method==='POST' && u.pathname==='/api/support') {
+      if(actor||req.socket.remoteAddress!=='127.0.0.1')return json(403,{error:'local only'});
+      const op=u.searchParams.get('op');
+      if(op==='stars')return json(200,{stars:await feedback.stars()});
+      if(op==='update'){await queryStable();return json(200,versionInfo())}
+      if(!/^(open|later|never|rate[1-5]|info)$/.test(op))return json(400,{error:'unknown action'});
+      let snapshot;
+      if(op==='open'&&wsKey&&!['.','..'].includes(wsKey)&&fs.existsSync(path.join(HOMEOverride,wsKey,'plan.md'))){
+        viewOf(wsKey);snapshot=viewOf.tray(wsKey);
+      }
+      return json(200,feedback.action(op,snapshot));
+    }
     if (req.method === 'POST' && u.pathname === '/api/version/check') {
       await queryStable();
       return json(200, versionInfo());
@@ -3931,6 +3945,9 @@ const server = http.createServer(async (req, res) => {
         return json(200,{version,unchanged:version===since});
       }
       let data=viewOf(wsKey,since);
+      // Visible clients request a preview even on unchanged, incremental polls.
+      // Hidden tray waits, index and revision probes must not count as use.
+      if(u.searchParams.get('preview')==='1') feedback.visit();
       if(data.unchanged && u.searchParams.get('wait')==='1'){
         await waitEvent(res,20000);
         if(res.destroyed)return;

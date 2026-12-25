@@ -557,7 +557,7 @@ function settings() {
     ) +
     box(
       '服务与版本',
-      `<div class="data">Quest　v${esc(data.service || '—')}　${demo ? '演示环境 · 无网络请求' : '本机服务'}</div><div class="data">${button('legacy', '版本检查、审批与任务操作', 'link')} ${button('old', '旧版控制台', 'link')}</div>`,
+      `<div class="data">Quest　v${esc(data.service || '—')}　${demo ? '演示环境 · 无网络请求' : '本机服务'}</div><div class="data">${button('legacy', '版本检查、审批与任务操作', 'link')} ${button('old', '旧版控制台', 'link')} ${demo?'':button('support','反馈与支持','link')}</div>`,
     ) +
     box(
       '数据来源',
@@ -967,6 +967,9 @@ document.addEventListener('click', (e) => {
       } else toast('当前为模拟快照');
       break;
     case 'gate':case 'governance':legacy(false,d.act);break;
+    case 'support':
+      if(!demo)import('/workbench/support.js').then(m=>m.openSupport(token,ws,document.documentElement.dataset.theme));
+      break;
     case 'legacy':
       legacy();
       break;

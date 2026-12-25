@@ -40,6 +40,7 @@
 <header>
   <h1>quest 仪表盘<small id="qver"></small></h1>
   <span class="note" id="wsl-home"></span>
+<button type="button" onclick="import('/workbench/support.js').then(m=>m.openSupport(TOKEN,document.getElementById('ws').value))">反馈与支持</button>
 <a href="/workbench/" onclick="if(TOKEN)localStorage.setItem('questTok',TOKEN);this.href='/workbench/?ws='+encodeURIComponent(document.getElementById('ws').value)" style="color:inherit">新工作台 ↗</a>
 </header>
 <nav>

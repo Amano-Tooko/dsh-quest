@@ -1,4 +1,8 @@
-# Quest Tray · Windows 11 x64 0.13.0
+# Quest Tray · Windows 11 x64 0.13.1-rc.1
+
+右键托盘或打开快捷面板菜单，选择「反馈与支持」。连接配套服务可在本机保存评分和提醒偏好，并按需查询 GitHub。版本低于 0.13.1 的服务没有反馈接口。评分不影响反馈入口，点击反馈先编辑预览，再自行到 GitHub 确认。演示模式不连接 GitHub。
+
+Feedback & Support is available in the tray menu with the matching local service. Ratings stay local unless explicitly attached to an editable draft. Opening the panel can fetch the public repository star count. No sign-in or automatic submission.
 
 独立可选组件。浏览器、CLI、MCP、DSH、Codex 都不依赖这个程序。当前可执行文件由本地编译，未签名。无需管理员，不创建后台服务，默认不设置热键或登录启动。
 

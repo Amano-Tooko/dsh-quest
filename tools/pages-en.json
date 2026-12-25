@@ -303,5 +303,6 @@
   "生成更新日志": "Generate changelog",
   "缺少检查摘要": "Missing lint summary",
   "只看主工作区": "Main workspaces",
-  "查看全部工作区": "All workspaces"
+  "查看全部工作区": "All workspaces",
+  "反馈与支持": "Feedback & Support"
 }
