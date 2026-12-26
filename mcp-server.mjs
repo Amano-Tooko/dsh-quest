@@ -193,7 +193,7 @@ const server = new McpServer({ name: 'quest', version: BRIDGE_VERSION });
 
 questTool(
   'quest_codex_role',
-  '仅 Codex。查询当前线程在本工作区的身份、人设、权限和申请。申请用 requestRole。用户批准主对话，子岗位由主对话审核。主对话查询 delegations，核实后传 gateId 及 decision=approve/reject，或用 revokeThread 撤销子岗位。禁止自批。',
+  '仅 Codex。查询当前线程在本工作区的身份、人设、权限和申请。申请用 requestRole。新工作区可核实的首个本地用户线程首次派工或申请 main 时自动登记。换届或身份无法核实时由用户批准，子岗位由主对话审核。主对话查询 delegations，核实后传 gateId 及 decision=approve/reject，或用 revokeThread 撤销子岗位。禁止自批。',
   { ws: z.string().min(1), requestRole: z.enum(Object.keys(personas)).optional(),
     gateId: z.string().uuid().optional(), decision: z.enum(['approve','reject']).optional(),
     revokeThread: z.string().uuid().optional() },
@@ -619,7 +619,7 @@ questTool(
 questTool(
   'quest_spawn',
   [
-    '明确要求委派时使用。Codex 客户端必须显式传 target=codex，失败后不得改派 DSH。target=codex 独立执行一次 Codex CLI 交接，须传 ws 和唯一 requestId。默认只读。用 quest_wait 查工人线程和简报，quest_log 取报告。以下规则仅限默认的 DSH 子对话：',
+    '明确要求委派时使用。Codex 客户端必须显式传 target=codex，失败后不得改派 DSH。target=codex 独立执行一次 Codex CLI 交接，须传 ws 和唯一 requestId。默认只读，要求实际修改时需获得写入授权。必要操作受阻或缺少交付证据会判失败，成功也需主对话独立验收。用 quest_wait 查工人线程和简报，quest_log 取报告。以下规则仅限默认的 DSH 子对话：',
     '跑命令用 quest_run/plan 节点（执行者是进程）；一次性检索用你的会话内子代理；主线写码自己干。',
     'handoff 写法同 plan 节点（角色/验证什么/指标与健康范围/产物在哪/坑）；子对话干完调 quest_notify 交结构化简报，简报自动回派发者。',
     'dispatchedBy 可省略：2026-10-09 起服务端缺省自动取本工作区登记主对话（你大概率就是它）。直接用即可。',

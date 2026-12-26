@@ -31,7 +31,15 @@ const fixture = `
   if (prompt.includes('HANG')) setTimeout(() => {}, 30000);
   else if (prompt.includes('FAIL')) emit({type:'turn.failed'});
   else if (!prompt.includes('EMPTY')) {
-    emit({type:'item.completed',item:{type:'agent_message',text:'verified fixture result'}});
+    const schema = JSON.parse(require('node:fs').readFileSync(args[args.indexOf('--output-schema')+1], 'utf8'));
+    assert.deepEqual(schema.required,['outcome','summary','evidence','remaining']);
+    const result = { outcome:'completed', summary:'verified fixture result', evidence:['source:12'], remaining:[] };
+    if (prompt.includes('DENIED')) Object.assign(result,{outcome:'blocked', summary:'approval request failed',remaining:['读取源码']});
+    if (prompt.includes('PARTIAL')) result.remaining.push('未能写入');
+    if (prompt.includes('NO_PROOF')) result.evidence=[];
+    if (prompt.includes('NOT_DONE')) result.summary='任务未完成，只提供建议';
+    const text=prompt.includes('PLAIN')?'未能读取文件，任务未完成':JSON.stringify(result);
+    emit({type:'item.completed',item:{type:'agent_message',text}});
     process.stdout.write(JSON.stringify({type:'turn.completed'}));
   }
 `;
@@ -84,6 +92,19 @@ try {
   assert.equal(blocked.status,'failed');
   assert.equal(blocked.detail,'cli-workspace-untrusted');
   assert.equal(blocked.codexWorker.threadId,undefined);
+  const cases = {DENIED:'cli-approval-failed',PARTIAL:'worker-partial',NO_PROOF:'worker-no-evidence',NOT_DONE:'worker-partial',PLAIN:'invalid-worker-report'};
+  for (const [mode,detail] of Object.entries(cases)) {
+    const r = await call('quest_spawn', { ...req, handoff:'PRIVATE '+mode, requestId:randomUUID() });
+    const result = await wait(r);
+    assert.equal(result.status,'failed');
+    assert.equal(result.verdict,'failed');
+    assert.equal(result.detail,detail);
+    assert.equal(result.exitCode,0);
+    const receipt=(await call('quest_receipts',{ws})).items.find(e=>e.jobId===r.jobId);
+    assert.equal(receipt.event,'node.failed');
+    assert.equal(receipt.status,'pending'); // Delivery state, independent of execution failure.
+    assert.ok(!ledgerOf(sb.home,ws).some(e=>e.jobId===r.jobId && e.t==='node.completed'));
+  }
   const review = { ...req, role: 'reviewer', handoff: 'PRIVATE ROLE_TEST', requestId: randomUUID() };
   await call('quest_spawn', { ...review, sandbox: 'workspace-write', requestId: randomUUID() }, true);
   const report = await wait(await call('quest_spawn', review));
@@ -119,7 +140,7 @@ try {
   assert.equal(policy.owner(ws,'list').gates.length,0);
   assert.equal(policy.profile(ws,worker).role,null);
   const history = ledgerOf(sb.home, ws);
-  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 8);
+  assert.equal(history.filter(e => e.t === 'node.dispatched').length, 8 + Object.keys(cases).length);
   assert.doesNotMatch(JSON.stringify(history), /PRIVATE|spawn.created|notify.escalate/);
   console.log('PASS independent worker, parent routing, report, read-only, retry, error, cancellation');
 } finally {
