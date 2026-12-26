@@ -58,6 +58,33 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
 - 删除检测只识别命令文本中的常见删除操作和计划节点移除，无法判断脚本内部、间接调用或任意代码的实际效果。已批准的计划可以按原内容调度和重派。
 - 人设用于指导行为。门禁约束新版 Codex MCP 发往 Quest 的请求，依赖本机可信客户端和线程元数据。同一系统用户的终端、直接 HTTP、旧客户端、共享令牌和授权文件不提供强隔离。审批绑定请求参数，不能保证脚本内容不变或限制命令访问范围。需要强隔离时应另外限制系统账户、文件权限和凭据。
 
+## 常驻审核员如何入组
+
+一次性 `quest_spawn({target:"codex",role:"reviewer",…})` 只产生任务和报告，结束后不会出现待审岗位。常驻审核员需要自己的独立 Codex 对话。以下 `ws` 都指同一工作区的绝对根路径。
+
+1. 每位成员在自己的对话调用 `quest_capabilities({})` 和 `quest_codex_role({ws})`。核对 `threadBound=true`、已启用治理、主对话正确、本人 `actor` 独立。已有岗位或在途申请时先核对，切勿代填线程身份。
+2. 未登记的成员本人调用 `quest_codex_role({ws,requestRole:"reviewer"})`，把 `actor`、`gateId` 和拟加入的组报给主对话。只有主对话能看到全部 `delegations`。申请有效期 30 分钟。
+3. 主对话在 `quest_codex_role({ws})` 返回的 `delegations` 中核对申请编号、申请者、`op="role"`、`body.role="reviewer"`。确认后调用 `quest_codex_role({ws,gateId,decision:"approve"})`，重新查询，确认 `children[actor]` 为 `reviewer`。
+4. 主对话调用 `quest_team({ws,action:"list"})`，选择对应活动组，再调用 `quest_team({ws,action:"assign",teamId,threadId:actor})`。主对话复核成员列表，成员复核自己的 `role` 与 `teams`。分组不增加权限。
+
+## 诊断 Windows 只读命令审批失败
+
+`cli-approval-failed` 发生在 Codex CLI 执行命令时。批准 Quest 岗位无法解决这类错误。外层进程退出 0 也不能证明内部命令已运行。先核对服务配置 `codexWorker.command` 的可执行文件和版本，终端 PATH 可能指向另一份 CLI。
+
+在空的临时目录使用服务指定的 CLI 做离线对照。把下例的 `codex` 替换为实际可执行文件。保留托管策略，两个测试均使用只读权限。只有设备和组织策略允许 MXC 时才做第二项。
+
+```powershell
+codex --version
+codex sandbox --include-managed-config --permission-profile ':read-only' -- cmd.exe /d /c echo READ_CHECK
+$LASTEXITCODE
+codex -c windows.sandbox=mxc sandbox --include-managed-config --permission-profile ':read-only' -- cmd.exe /d /c echo READ_CHECK
+$LASTEXITCODE
+```
+
+如果默认测试失败、第二项输出 `READ_CHECK` 且退出码为 0，请先在隔离实例复测只读文件读取和写入拒绝。经管理员确认后，在支持此选项的 Quest 服务的 `quest-config.json` 内，将 `"readOnlyWindowsSandbox": "mxc"` 合并到已有的 `codexWorker` 对象，保留其他字段。服务读取新配置后，仅新启动的 Windows 只读 CLI 工人使用该后端。保持 `--ignore-user-config` 和 `--sandbox read-only`，不改变命令审批策略，不自动重试。
+
+默认不指定后端。已设置命令前缀参数时不要叠加此选项。此组合和未知选项值会在启动前返回 `invalid-codex-command`。如果设备不支持、策略禁止或 CLI 仍然报错，请保留失败结果并联系管理员，勿降低权限限制。撤销时移除此字段并重新加载原配置。MXC 在本机回环访问和子进程生命周期方面有兼容性限制，详见 [Codex Windows 沙箱说明](https://learn.chatgpt.com/docs/windows/windows-sandbox)。
+
 ## 按任务授权
 
 服务端在现有 `quest-config.json` 的 `codexWorker` 对象内合并 `"allowScopedWrite": true`。保留原有命令和其他配置。默认关闭。升级服务和 MCP 桥后，用 `quest_capabilities` 确认 `codexScopedWrite` 和 `codexWorkerVerification` 均为 true。旧服务不支持时，新桥会拒绝派单。无需修改 DSH 配置。
