@@ -28,6 +28,7 @@ node tests/run-all.mjs judge    # 只跑名字里含 judge 的
 
 | 文件 | 覆盖什么 |
 |---|---|
+| `codex-verification.mjs` | 工人报告与命令证据分离，验证预期退出码、重测、缺项、假成功、过期副本和主对话接手验收 |
 | `codex-grants.mjs` | 主对话授权、只读角色、并行交付、权限撤销、原文冲突、受保护路径与回滚 |
 | `success-claims.mjs` | `success:` 判据的解析与校验（纯函数，含"glob 不许跨扩展名误匹配"的回归） |
 | `judge-claims.mjs` | 端到端：声明判据后判定器是否真按它判（缺产物/缺关键词/指标不达标 → suspect；纯白话 → 走通用路径） |

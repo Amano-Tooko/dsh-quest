@@ -83,7 +83,7 @@ Quest 启动独立的 `codex exec` 线程，交接内容通过标准输入传递
 
 若控制台显示「CLI 未返回线程 ID」，先看启动诊断。Windows 桌面版升级后，带版本号的 WindowsApps 路径可能失效，建议将 `codexWorker.command` 指向独立安装的稳定 CLI。非 Git 目录可能被 CLI 的信任检查拦截，使用已确认可信的 Git 工作目录即可，不需要上传 GitHub。派发方 ID 表示回执归属，不能当作子线程 ID。历史失败不会自动重试。
 
-需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。默认只读。启用 `codexWorker.allowScopedWrite: true` 后，主对话可将 `sandbox: "scoped-write"` 与 `writePaths: ["lib/view.mjs", "tests/view/"]` 一起传给施工或修复工人。只把授权内容复制进副本，交付或撤销后失效。启用后会拒绝旧版整区写入。详见[按任务授权](docs/CODEX-GOVERNANCE.zh-CN.md#按任务授权)。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
+需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。默认只读。启用 `codexWorker.allowScopedWrite: true` 后，主对话可将 `sandbox: "scoped-write"`、`writePaths: ["lib/view.mjs", "tests/view/"]` 与必填的 `verification` 一起传给施工或修复工人。指定工人必测用 `verification: {checks: [{command: "node --test tests/view.mjs"}]}`。主对话自行复测可选 `verification: "parent"`，此时 `delivered` 仅表示交付。只把授权内容复制进副本，交付或撤销后失效。启用后会拒绝旧版整区写入。详见[按任务授权](docs/CODEX-GOVERNANCE.zh-CN.md#按任务授权)。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
 
 Codex 客户端省略 target 或指定 dsh 都会拒绝派发，避免简报误投 DSH 主对话。其他客户端省略 target 仍走 DSH。若出现 cli-not-found，请检查服务账户的 PATH，或在 codexWorker.command 中指定可执行文件的绝对路径。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。使用 `node tests/codex-worker.mjs` 和 `node tests/codex-grants.mjs` 离线验证。
 

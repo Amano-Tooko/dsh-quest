@@ -127,7 +127,7 @@ const agent = (n) =>
         ? 'DSH · ' + n.agent.slice(8, 14)
         : n.agent
     : '未署名';
-const tag = (n) =>
+const tag = (n) => n.verdict === 'delivered' ? '<span class="pill pending"><i class="dot"></i>已交付</span>' :
   `<span class="pill ${labels[n.status] ? n.status : 'pending'}"><i class="dot"></i>${n.fix ? '修复中' : labels[n.status] || esc(n.status)}</span>`;
 const title = (n) => n.title || n.id;
 function matches(n, f) {
@@ -186,7 +186,7 @@ function kpis() {
 }
 function task(n) {
   const a = agent(n);
-  return `<button class="task" data-id="${esc(n.id)}"><span class="avatar ${n.status === 'failed' ? 'bad' : /Codex/.test(a) ? 'ok' : /DeepSeek/.test(a) ? 'run' : 'violet'}">${ic(n.plan ? 'flow' : 'terminal')}</span><span class="grow">${clip(title(n), 'b')}${clip((n.plan ? data.title || 'Plan' : n.role ? 'Codex 子任务' : 'Quick') + ' · ' + (latest.get(n.id) || n.verdict || n.role || n.id), 'small')}</span><span class="agent">${clip(a)}<small>${n.fix ? '自动修复' : matches(n, 'verify') ? '等待验收' : n.verdict ? '已判定' : n.status === 'running' ? '等待输出验收' : '尚无判定'}</small></span>${tag(n)}<span class="clock mono">${elapsed(n)}</span>${ic('right', 14)}</button>`;
+  return `<button class="task" data-id="${esc(n.id)}"><span class="avatar ${n.status === 'failed' ? 'bad' : /Codex/.test(a) ? 'ok' : /DeepSeek/.test(a) ? 'run' : 'violet'}">${ic(n.plan ? 'flow' : 'terminal')}</span><span class="grow">${clip(title(n), 'b')}${clip((n.plan ? data.title || 'Plan' : n.role ? 'Codex 子任务' : 'Quick') + ' · ' + (latest.get(n.id) || n.verdict || n.role || n.id), 'small')}</span><span class="agent">${clip(a)}<small>${n.fix ? '自动修复' : n.verdict === 'delivered' ? '待主对话验收' : matches(n, 'verify') ? '等待验收' : n.verdict ? '已判定' : n.status === 'running' ? '等待输出验收' : '尚无判定'}</small></span>${tag(n)}<span class="clock mono">${elapsed(n)}</span>${ic('right', 14)}</button>`;
 }
 function pager(length, size = 50) {
   if (length <= size) return '';
@@ -265,7 +265,7 @@ function feed(limit = 0) {
         .map((e) => {
           const candidate = idx.get(e.id);
           const n = !e.historical && (demo || (e.job && candidate?.job === e.job)) ? candidate : null,
-            bad = /failed|timeout|frozen/.test(e.t) || (e.verdict && e.verdict !== 'ok');
+            bad = /failed|timeout|frozen/.test(e.t) || (e.verdict && !['ok','delivered'].includes(e.verdict));
           const k = bad
             ? 'warn'
             : e.t === 'node.completed'

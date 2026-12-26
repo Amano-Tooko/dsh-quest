@@ -147,6 +147,8 @@ async function q(method, pathname, body, timeoutMs = 60000, signal) {
     if (info.error) return info;
     if (pathname.startsWith('/api/spawn/codex?') && (body.sandbox === 'scoped-write' || body.writePaths !== undefined) &&
         !info.capabilities?.codexScopedWrite) return {error:'服务未启用按任务授权写入，未派单'};
+    if (pathname.startsWith('/api/spawn/codex?') && body.verification !== undefined &&
+        !info.capabilities?.codexWorkerVerification) return {error:'服务不支持工人验收约定，未派单'};
     if (body.role && pathname.startsWith('/api/spawn/codex?') && !info.capabilities?.codexGovernance) return { error: '服务不支持指定岗位，未派单' };
     if (pathname.startsWith('/api/spawn/codex?') && !info.capabilities?.codexWorkers) return { error: '服务不支持 Codex 工人，未派单' };
     if (body.codexReceipt && !info.capabilities?.codexReceipts) return { error: '服务没有启用 Codex 回执，未派单' };
@@ -621,7 +623,7 @@ questTool(
 questTool(
   'quest_spawn',
   [
-    '明确要求委派时使用。Codex 客户端必须显式传 target=codex，失败后不得改派 DSH。target=codex 独立执行一次 Codex CLI 交接，须传 ws 和唯一 requestId。默认只读。主对话可在服务启用 codexScopedWrite 时给 worker/fixer 传 sandbox=scoped-write 和 writePaths，按任务限定可交付文件，取消或结束即失效。必要操作受阻或缺少交付证据会判失败，成功也需主对话独立验收。用 quest_wait 查工人线程和简报，quest_log 取报告。以下规则仅限默认的 DSH 子对话：',
+    '明确要求委派时使用。Codex 客户端必须显式传 target=codex，失败后不得改派 DSH。target=codex 独立执行一次 Codex CLI 交接，须传 ws 和唯一 requestId。默认只读。主对话可在服务启用 codexScopedWrite 时给 worker/fixer 传 sandbox=scoped-write 和 writePaths，按任务限定可交付文件，取消或结束即失效。scoped-write 必填 verification。工人必测用 {checks:[{command,expectedExit}]}，补丁交主对话验收用 parent，此时 delivered 仅代表交付。必要操作受阻或缺少交付证据会判失败，成功也需主对话独立验收。用 quest_wait 查工人线程和简报，quest_log 取报告。以下规则仅限默认的 DSH 子对话：',
     '跑命令用 quest_run/plan 节点（执行者是进程）；一次性检索用你的会话内子代理；主线写码自己干。',
     'handoff 写法同 plan 节点（角色/验证什么/指标与健康范围/产物在哪/坑）；子对话干完调 quest_notify 交结构化简报，简报自动回派发者。',
     'dispatchedBy 可省略：2026-10-09 起服务端缺省自动取本工作区登记主对话（你大概率就是它）。直接用即可。',
@@ -630,6 +632,9 @@ questTool(
     target: z.enum(['dsh', 'codex']).optional(),
     role: z.enum(childRoles).optional().describe('Codex 工人岗位，默认 worker，审核/调研/助理强制只读'),
     sandbox: z.enum(['read-only', 'workspace-write', 'scoped-write']).optional().describe('仅 Codex。默认只读，按任务写入用 scoped-write，workspace-write 仅供旧配置'),
+    verification: z.union([z.literal('parent'),z.object({
+      checks:z.array(z.object({command:z.string().min(1).max(512),expectedExit:z.number().int().min(0).max(255).optional()}).strict()).min(1).max(8),
+    }).strict()]).optional().describe('工人必须执行的命令及预期退出码（默认 0）。仅 scoped-write 可改选 parent，由主对话另行验收。'),
     writePaths: z.array(z.string().min(1).max(241)).min(1).max(16).optional().describe('仅 scoped-write。工作区相对文件或以 / 结尾的已有目录。只复制这些内容到临时副本，禁止删除。'),
     requestId: requestKey, receipt: receiptMode,
     title: z.string().describe('子对话用途短名'),
@@ -638,7 +643,7 @@ questTool(
     ws: z.string().optional().describe('工作区绝对路径（一般=你的 cwd）'),
     dispatchedBy: z.string().optional().describe('可省：服务端缺省取本工作区登记主对话'),
   },
-  async ({ title, handoff, deadline_minutes, ws, dispatchedBy, target, sandbox, writePaths, requestId, receipt, role }, extra) => {
+  async ({ title, handoff, deadline_minutes, ws, dispatchedBy, target, sandbox, writePaths, verification, requestId, receipt, role }, extra) => {
     // A DSH spawn without dispatchedBy inherits the workspace DSH main. Even an
     // explicit target=dsh cannot route its report to the requesting Codex thread.
     if (isCodex() && target !== 'codex') return fail({
@@ -650,14 +655,15 @@ questTool(
         return fail({ error: 'Codex 工人需要当前线程元数据、ws 和 requestId，禁止代填派发者' });
       }
       if ((sandbox === 'scoped-write') !== (writePaths !== undefined)) return fail({error:'scoped-write 和 writePaths 必须一起提供'});
+      if (sandbox === 'scoped-write' && verification === undefined) return fail({error:'grant-verification-required'});
       const owner = route(extra, undefined, receipt);
       if (owner.error) return fail(owner);
       const r = await q('POST', '/api/spawn/codex?ws=' + encodeURIComponent(ws), {
-        title, handoff, sandbox, writePaths, role, requestId, deadlineMinutes: deadline_minutes, ...owner,
+        title, handoff, sandbox, writePaths, verification, role, requestId, deadlineMinutes: deadline_minutes, ...owner,
       });
       return r.error ? fail(r) : ok(r);
     }
-    if (role || sandbox || writePaths || receipt || requestId || /^codex:/i.test(dispatchedBy || '')) return fail({ error: 'Codex 专属参数需要 target=codex' });
+    if (role || sandbox || writePaths || verification || receipt || requestId || /^codex:/i.test(dispatchedBy || '')) return fail({ error: 'Codex 专属参数需要 target=codex' });
     const r = await q('POST', `/api/spawn?ws=${encodeURIComponent(ws || '')}`, {
       title, handoff,
       ...(deadline_minutes ? { deadlineMinutes: deadline_minutes } : {}),

@@ -60,7 +60,7 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
 
 ## 按任务授权
 
-服务端在现有 `quest-config.json` 的 `codexWorker` 对象内合并 `"allowScopedWrite": true`。保留原有命令和其他配置。默认关闭。升级服务和 MCP 桥后，用 `quest_capabilities` 确认 `codexScopedWrite` 为 true。旧服务不支持时，新桥会拒绝派单。无需修改 DSH 配置。
+服务端在现有 `quest-config.json` 的 `codexWorker` 对象内合并 `"allowScopedWrite": true`。保留原有命令和其他配置。默认关闭。升级服务和 MCP 桥后，用 `quest_capabilities` 确认 `codexScopedWrite` 和 `codexWorkerVerification` 均为 true。旧服务不支持时，新桥会拒绝派单。无需修改 DSH 配置。
 
 主对话在用户已授权的工作内决定谁做什么。可以只派一个修复工人，也可以把不同文件分给多个工人，按需另派只读审核。下例中的 ws 和 requestId 需要替换。目录末尾保留斜杠。
 
@@ -74,10 +74,23 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
   "handoff": "仅修改空列表文案，提供修改依据。主对话负责运行集成测试。",
   "sandbox": "scoped-write",
   "writePaths": ["src/list.js", "tests/list/"],
+  "verification": "parent",
   "deadline_minutes": 15,
   "receipt": "queue"
 }
 ```
+
+### 由谁验收
+
+`scoped-write` 必须明确给出 `verification`。缺失时返回 `grant-verification-required`，尚未启动工人。自然语言交接不能替代机器可核对的验收约定。
+
+- 主对话需要工人跑测试时，使用 `"verification":{"checks":[{"command":"node --test tests/list/view.mjs"}]}`。可指定 1–8 条不同命令。工人须在最终副本内实际修改、运行这些命令，交回空 `edits`。Quest 不代替工人执行命令。仅当所需检查均有 CLI 终态记录、各自最后一次结果符合预期且副本内容一致时，才允许写回并返回 `verdict=ok`、`codexWorker.verification.state=passed`。改动待应用的补丁无法证明通过了副本上的测试。
+- 默认预期退出码为 0。对于预期无匹配的探测，可声明 `{"command":"rg --fixed-strings TODO src","expectedExit":1}`。未解决的其他命令失败同样阻止交付。修复后原样重新执行同一检查可更新结果。多项检查之间改过文件时，请对最终版全部重测。命令按原文匹配，支持常见单层 Shell 包装。避免别名、复合命令、重定向和依赖工作目录切换的命令。输出文件和配置可能改变副本内容，临时文件须妥善清理。
+- 主对话自行复测时选上例的 `"verification":"parent"`。允许在没有工人必测项时交付已核对的文件，返回 `status=completed`、`verdict=delivered`、`codexWorker.verification.state=pending-parent`。完成只表示交付完成。主对话应另外运行验收，不能据此放行下游。回执会携带 `verdict` 和 `verificationState`。自动化必须核对这两个字段及原 jobId。
+- 只读岗位可以提供检查清单。未声明检查时，报告的状态为 `report-only`。所需命令失败、证明缺失或仍有命令未结束时，按失败处理。旧的整区写入模式不支持此验收协议。
+- 约定只验证 CLI 记录的命令、退出码及观察到的副本内容，不验证测试本身是否充分。复杂或高风险任务仍需主对话独立核查。不要把凭据放进命令。
+
+### 文件与权限范围
 
 - 子对话只拿到副本中的选定内容及交接说明。服务不会把原目录传作 CLI 写入根目录。原目录无需 Git，跳过 Git 检查仅针对新建临时副本。CLI 需支持 `--ephemeral`、`--output-schema`。
 - 支持 1–16 项相对路径。单文件允许新增，父目录须存在。目录须已存在，包含子目录，修改范围内任一原文件或目录结构并发变化会拒绝交付。上限 192 个目录及文件、单文件 1 MiB、合计 4 MiB，只收 UTF-8 文本。禁止根目录、穿越、链接、保护目录及常见凭据文件。不要向工人授权或发送密钥。

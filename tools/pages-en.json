@@ -23,6 +23,8 @@
   "今日完成": "Done today",
   "等待执行": "Queued",
   "等待验收": "Verifying",
+  "已交付": "Delivered",
+  "待主对话验收": "Parent review pending",
   "失败或阻塞": "Issues",
   "活跃": "Active ",
   "暂无数据": "No data",

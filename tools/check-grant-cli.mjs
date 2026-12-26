@@ -45,7 +45,7 @@ try {
   const command = ['codex','-c','model_provider="fixture"','-c','model_providers.fixture.name="fixture"',
     '-c','model_providers.fixture.wire_api="responses"','-c','model_providers.fixture.base_url="http://127.0.0.1:'+api.address().port+'/v1"'];
   const body = {title:'Local fixture',handoff:'Replace before with verified in example.txt using edits',
-    sandbox:'scoped-write',writePaths:['example.txt'],requestId:randomUUID(),dispatchedBy:'codex:'+randomUUID(),deadlineMinutes:1};
+    sandbox:'scoped-write',verification:'parent',writePaths:['example.txt'],requestId:randomUUID(),dispatchedBy:'codex:'+randomUUID(),deadlineMinutes:1};
   const submitted = runCodexWorker({ws,wsKey:'test',dir:home,body,config:{allowScopedWrite:true,command},
     append:(_,e)=>events.push(e),activeJobs,kill:job=>job.child.kill(),
     authorize:paths=>assert.deepEqual(paths,[output]),reply:(code,result)=>({code,result})});
@@ -56,6 +56,8 @@ try {
   assert.equal(sawSchema,true);
   assert.equal(events.at(-1)?.t,'node.completed',JSON.stringify(events.map(e=>e.detail || e.t)));
   assert.equal(events.find(e=>e.t==='codex.applied')?.method,'patch');
+  assert.equal(events.at(-1).verdict,'delivered');
+  assert.equal(events.at(-1).verificationState,'pending-parent');
   assert.equal(fs.readFileSync(output,'utf8'),'verified');
   console.log('PASS installed CLI + loopback fixture + actual scoped patch delivery (no live model or shell)');
 } finally {

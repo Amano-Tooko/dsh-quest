@@ -45,6 +45,10 @@ const fixture = `
     }
   }
   emit({type:'thread.started',thread_id:require('node:crypto').randomUUID()});
+  if (mode.startsWith('GATE')) {
+    if (mode!=='GATEMISSING') emit({type:'item.completed',item:{type:'command_execution',command:'node sample.cjs',status:'failed',exit_code:1}});
+    if (mode==='GATERETRY') emit({type:'item.completed',item:{type:'command_execution',command:'node sample.cjs',status:'completed',exit_code:0}});
+  }
   const result = {outcome:mode==='PARTIAL'?'partial':'completed', summary:'fixture', evidence:mode==='EMPTY'?[]:['observed'],remaining:[]};
   if (!readonly) {
     result.edits = [];
@@ -81,7 +85,7 @@ const privateFile = path.join(ws,'private.txt');
 const read = () => fs.readFileSync(file,'utf8');
 const reset = () => fs.writeFileSync(file,'original');
 const request = (mode,opts={}) => ({target:'codex',ws,title:'Scoped',handoff:'TEST_'+mode,
-  sandbox:'scoped-write',role:'worker',writePaths:['源码 集/a.js'],requestId:randomUUID(),receipt:'queue',...opts});
+  sandbox:'scoped-write',role:'worker',verification:'parent',writePaths:['源码 集/a.js'],requestId:randomUUID(),receipt:'queue',...opts});
 async function call(name,args,error=false,threadId=parent) {
   const r = await client.callTool({name,arguments:args,_meta:{threadId}});
   assert.equal(!!r.isError,error,r.content[0].text);
@@ -105,6 +109,7 @@ try {
   await enable(true);
   const caps = (await call('quest_capabilities',{})).capabilities;
   assert.equal(caps.codexScopedWrite,true);
+  assert.equal(caps.codexWorkerVerification,true);
   assert.equal(caps.codexWorkerWrite,false);
   await spawn(request('OK'),true); // no main
   policy.owner(ws,'approve',policy.profile(ws,parent,'main').gateId);
@@ -112,6 +117,7 @@ try {
   await spawn(request('OK',{sandbox:'workspace-write',writePaths:undefined}),true);
   await spawn(request('OK',{sandbox:'read-only'}),true);
   await spawn(request('OK',{writePaths:undefined}),true);
+  assert.equal((await spawn(request('OK',{verification:undefined}),true)).error,'grant-verification-required');
   for (const role of ['reviewer','researcher','main-assistant']) await spawn(request('OK',{role}),true);
   const raw = {...request('OK'),dispatchedBy:'codex:'+parent};
   const endpoint = '/api/spawn/codex?ws='+encodeURIComponent(ws);
@@ -133,7 +139,7 @@ try {
     assert.equal((await spawn(request('OK',{writePaths:[name]}),true)).error,'grant-revoked');
   assert.equal(ledgerOf(sb.home,ws).filter(e=>e.t==='node.dispatched').length,0);
   console.log('PASS opt-in, main, actor, read-only roles, no broad fallback, unsafe paths and links');
-  const review = await wait(await spawn(request('REVIEW',{role:'reviewer',sandbox:undefined,writePaths:undefined})));
+  const review = await wait(await spawn(request('REVIEW',{role:'reviewer',sandbox:undefined,writePaths:undefined,verification:undefined})));
   assert.equal(review.status,'completed',JSON.stringify(review));
   assert.equal(review.codexWorker.sandbox,'read-only');
   const first = request('OK');
@@ -156,6 +162,11 @@ try {
   reset();
   const patched = await wait(await spawn(request('PATCH')));
   assert.equal(patched.codexWorker.method,'patch',JSON.stringify(patched));
+  assert.equal(patched.verdict,'delivered');
+  assert.equal(patched.codexWorker.verification.state,'pending-parent');
+  const delivered=(await call('quest_receipts',{ws})).items.find(e=>e.jobId===patched.jobId);
+  assert.equal(delivered.verdict,'delivered');
+  assert.equal(delivered.verificationState,'pending-parent');
   assert.equal(read(),'updated');
   const created = await wait(await spawn(request('PATCHNEW',{writePaths:['new.txt']})));
   assert.equal(created.status,'completed');
@@ -207,6 +218,27 @@ try {
   assert.equal(events.filter(e=>e.t==='codex.applied').length,5);
   assert.ok(!JSON.stringify(events).includes('preserve local edit'));
   console.log('PASS original edit conflict, service opt-out, revoke and reappoint, no permanent rights');
+  const checked={verification:{checks:[{command:'node sample.cjs'}]}};
+  for (const mode of ['GATEFAIL','GATEMISSING','GATERETRY']) {
+    const req=request(mode,checked);
+    const record=await spawn(req);
+    await spawn({...req,verification:'parent'},true);
+    const outcome=await wait(record);
+    const receipt=(await call('quest_receipts',{ws})).items.find(e=>e.jobId===record.jobId);
+    const passed=mode==='GATERETRY';
+    assert.equal(outcome.verdict,passed?'ok':'failed',JSON.stringify(outcome));
+    assert.equal(outcome.codexWorker.verification.checks[0].actualExit,passed?0:mode==='GATEFAIL'?1:null);
+    assert.equal(receipt.verificationState,passed?'passed':'failed');
+    assert.equal(receipt.event,passed?'node.completed':'node.failed');
+    assert.equal(read(),passed?'console.log(42)':'preserve local edit');
+  }
+  const view=(await sb.api('GET','/api/workbench?ws='+encodeURIComponent(ws))).json;
+  const pending=view.nodes.find(n=>n.job===patched.jobId);
+  assert.equal(pending.verdict,'delivered');
+  assert.equal(pending.final,undefined);
+  assert.equal(pending.first,undefined);
+  fs.writeFileSync(file,'preserve local edit');
+  console.log('PASS mandatory checks and delivery-only states via MCP, receipts and workbench');
   // Also exercise fail-closed staging independently from service roles.
   const grant = prepareGrant(ws,['源码 集/a.js'],()=>{});
   try {
