@@ -1,0 +1,51 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "quest",
+  "name": "Quest",
+  "version": "0.1.0",
+  "description": "Run background jobs with your agent and check their results. Inspect a sanitized snapshot in the Quest sidebar.",
+  "author": {
+    "name": "Amano-Tooko",
+    "url": "https://github.com/Amano-Tooko"
+  },
+  "repository": "https://github.com/Amano-Tooko/dsh-quest",
+  "homepage": "https://github.com/Amano-Tooko/dsh-quest/tree/main/plugins/orca-quest",
+  "license": "MIT",
+  "icon": "icon.png",
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "execution": "sandboxed-ui",
+  "contributes": {
+    "panels": [
+      {
+        "id": "runs",
+        "title": "Quest",
+        "icon": "activity",
+        "entry": "panel.html"
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "quest",
+        "command": "npx",
+        "args": [
+          "-y",
+          "dsh-quest-service@0.14.1"
+        ]
+      }
+    ]
+  },
+  "cover": {
+    "path": "cover.png",
+    "alt": "A sample Quest task fails its output check despite exiting with code zero."
+  },
+  "screenshots": [
+    {
+      "path": "preview.png",
+      "alt": "Quest sample task lists in light and dark themes with an imported two-run snapshot in Chinese.",
+      "caption": "Two successful exits, one verified result."
+    }
+  ]
+}

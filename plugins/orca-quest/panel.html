@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quest</title>
+<style>
+/* Orca supplies the theme. Fall back to system colors for a standalone preview. */
+:root {
+  color-scheme: light dark;
+  --bg:var(--orca-background,light-dark(#fbfcfe,#10151d));
+  --fg:var(--orca-foreground,light-dark(#142137,#eff3fa));
+  --line:var(--orca-border,light-dark(#dfe5ec,#2d3746));
+  --sub:var(--orca-muted-foreground,light-dark(#56677d,#a7b6ca));
+  --card:var(--orca-card,light-dark(#fff,#171f2b));
+  --soft:color-mix(in srgb,var(--fg) 5%,var(--bg));
+  --blue:color-mix(in srgb,#438cf0 78%,var(--fg));
+  --green:color-mix(in srgb,#00b69c 69%,var(--fg));
+  --red:color-mix(in srgb,#f35a56 76%,var(--fg));
+  --gold:color-mix(in srgb,#e39917 70%,var(--fg));
+  --mono:var(--orca-font-mono,ui-monospace,Consolas,monospace);
+  font:13px/1.5 var(--orca-font-sans,system-ui,"Microsoft YaHei",sans-serif);
+  font-variant-numeric:tabular-nums;
+  background:var(--bg);color:var(--fg)
+}
+*{box-sizing:border-box}
+body{margin:auto;max-width:620px;padding:16px;overflow-wrap:anywhere}
+button,textarea,select{color:inherit;font:inherit;border-radius:7px;border:1px solid var(--line);background:var(--card)}
+button,summary,select{cursor:pointer}
+button{padding:6px 10px;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,summary:hover{background:var(--soft)}
+:focus-visible{outline:2px solid var(--orca-ring,var(--blue));outline-offset:2px}
+button.primary{background:#087665;color:white;border-color:transparent}
+button.primary:hover{background:#075e52}
+button.ghost{background:transparent;border-color:transparent;color:var(--sub)}
+button.ghost:hover{color:var(--fg);background:var(--soft)}
+h1,h2,p{margin:0}
+h1{font-size:17px;letter-spacing:-.4px}
+h2{font-size:14px;letter-spacing:-.2px}
+svg{flex:none;display:block}
+header,.row,.actions,.bar,.metrics,summary,.tabs{display:flex;align-items:center;gap:8px}
+header,.actions,.row{flex-wrap:wrap}
+header{margin-bottom:14px}
+#mark{height:27px;width:27px}
+#lang,.end{margin-left:auto}
+#lang{font-size:12px;padding:5px 7px}
+#open{font-size:12px}
+.tabs{gap:20px;border-bottom:1px solid var(--line);margin-bottom:17px}
+.tabs button{padding:6px 1px 10px;color:var(--sub);border:0;background:none;border-radius:0;border-bottom:2px solid transparent}
+.tabs [aria-pressed=true]{color:var(--fg);border-color:var(--green)}
+.small,.badge,small,.tip{font-size:12px;color:var(--sub)}
+.badge{padding:3px 7px;display:inline-flex;gap:5px;align-items:center;border-radius:5px;font-size:11px;font-weight:650;background:color-mix(in srgb,var(--tone) 13%,var(--bg));color:color-mix(in srgb,var(--tone) 65%,var(--fg))}
+.badge:before{content:'';height:6px;width:6px;border-radius:50%;background:var(--tone)}
+.sample,.review{--tone:var(--gold)}
+.imported,.running{--tone:var(--blue)}
+.failed{--tone:var(--red)}
+.verified{--tone:var(--green)}
+.other{--tone:var(--sub)}
+.metrics{margin:10px 0;gap:3px}
+.metrics button{flex:1;min-width:0;border:1px solid transparent;background:transparent;flex-direction:column;align-items:start;gap:1px;padding:5px 7px}
+.metrics button:hover,.metrics button[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 8%,var(--bg));border-color:color-mix(in srgb,var(--tone) 32%,var(--line))}
+.metrics strong{font-size:24px;line-height:1.32;font-weight:600;letter-spacing:-.7px}
+.metrics span{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;color:var(--sub);font-weight:500}
+.metrics svg,.symbol{color:color-mix(in srgb,var(--tone) 78%,var(--fg))}
+.bar{gap:3px;height:5px;margin:0 1px 12px;overflow:hidden;border-radius:4px;background:var(--soft)}
+.bar span{background:var(--tone);height:100%;border-radius:2px;min-width:3px}
+.tip{line-height:1.55}
+.heading{margin:21px 0 10px}
+select{padding:4px 7px;max-width:100%;font-size:12px}
+.list{border:1px solid var(--line);border-radius:11px;background:var(--card);overflow:hidden}
+details+details{border-top:1px solid var(--line)}
+summary{list-style:none;padding:12px 11px;gap:10px}
+summary:focus-visible{outline-offset:-3px}
+summary::-webkit-details-marker{display:none}
+.symbol{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--tone) 11%,var(--card))}
+.name{flex:1;min-width:0;line-height:1.4}
+.name b{display:block;font-weight:600}
+.name small{color:color-mix(in srgb,var(--tone) 60%,var(--fg));font-size:11.5px}
+.duration{font:11.5px var(--mono);color:var(--sub)}
+.arrow{color:var(--sub)}
+[open] .arrow{transform:rotate(180deg)}
+.body{padding:0 12px 13px;line-height:1.55;font-size:12px}
+.facts{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 8px}
+code,.facts span{min-width:0;font:11px/1.6 var(--mono);background:var(--soft);padding:2px 5px;border-radius:4px}
+.footer{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.footer button{padding:5px 2px;font-size:12px}
+.empty{text-align:center;padding:22px 8px;color:var(--sub)}
+.guide,.importer{display:grid;gap:13px}
+.guide article{border-bottom:1px solid var(--line);padding-bottom:13px}
+.guide p,.importer p{color:var(--sub);margin-top:5px;font-size:12.5px}
+textarea{display:block;padding:10px;width:100%;font:12px/1.55 var(--mono);resize:vertical;min-height:94px}
+textarea[readonly]{background:var(--soft)}
+label{font-weight:600;display:block;margin-bottom:6px}
+#error{color:var(--red);margin:0}
+@media(max-width:305px){
+ body{padding:10px}header{gap:5px}.metrics button{padding:5px 3px}.metrics span{font-size:11px}
+ .metrics svg,.duration{display:none}summary{gap:7px;padding:10px 8px}
+}
+@media(forced-colors:active){[aria-pressed=true]{outline:1px solid Highlight}}
+</style>
+</head>
+<body>
+<header>
+<svg id="mark" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect width="64" height="64" rx="16" fill="#102842"/>
+  <g stroke-linecap="round" fill="none" stroke-width="6">
+    <path d="M50 31a19 19 0 1 1-10-17" stroke="#ecf7ff"/>
+    <path d="m44 45 8 8M22 30l7 7 21-21" stroke="#3ce1bf" stroke-linejoin="round"/>
+  </g>
+</svg>
+<h1>Quest</h1>
+<button class="ghost" id="lang"></button>
+<button id="open" class="primary"></button>
+</header>
+<nav class="tabs"><button id="runs"></button><button id="guide"></button></nav>
+<main id="view"></main>
+<script>
+'use strict';
+(() => {
+const el = id => document.getElementById(id);
+const dict = {
+  runs:['Task runs','任务记录'], guide:['Quick start','快速开始'], open:['Import','导入'],
+  sample:['Sample data','模拟数据'], local:['Imported snapshot','已导入快照'],
+  summary:['Release checks','发布检查'], snapshot:['Local results','本地结果'],
+  running:['Running','运行中'], failed:['Failed','失败'], verified:['Verified','已验收'],
+  review:['Review','待核对'], other:['Other','其他'], all:['All states','全部状态'],
+  note:['Illustrative runs only. Import a snapshot to see your jobs.','以下均为示例。导入快照后可查看自己的任务。'],
+  static:['Point-in-time results. Import again to update.','静态快照。重新导入可更新结果。'],
+  count:['Runs','任务'], filter:['Filter runs','筛选任务'], none:['No runs in this filter.','该筛选下没有任务。'],
+  clear:['Clear & show sample','清除并显示示例'], how:['How to import','如何导入'], memory:['In memory only','仅保留在内存中'],
+  importTitle:['Import a snapshot','导入快照'], cancel:['Cancel','取消'], apply:['View results','查看结果'],
+  paste:['Paste sanitized JSON','粘贴脱敏 JSON'],
+  privacy:['Use aliases. Omit paths, tokens, logs and raw tool replies. A valid import replaces this view.','请用化名，不要包含路径、令牌、日志或原始工具回复。成功导入会替换当前视图。'],
+  invalid:['Check the fields, aliases and status values. Use one row per distinct run, up to 100 rows and 64 KiB.','请核对字段、化名与状态。每次执行用独立化名，限 100 条、64 KiB。'],
+  prompt:['Ask your agent','发给你的 Agent'], select:['Select prompt','选中提示词'],
+  setup:['1. Connect Quest','1. 接入 Quest'],
+  setupText:['Use Node.js 20+ and npm on the agent host. In Settings → MCP servers → From plugins, enable Quest for one trusted workspace and agent. Keep only one Quest connection active.','在 Agent 所在主机安装 Node.js 20+ 和 npm。在设置 → MCP servers → From plugins 中为受信任的工作区和 Agent 启用 Quest。只保留一个 Quest 连接。'],
+  check:['2. Check a run','2. 核对一次执行'],
+  checkText:['Use quest_capabilities first. Ask for quest_wait with the original workspace, node and jobId. Never assume a thread is bound or an agent will wake up.','先调用 quest_capabilities，再按原工作区、节点和 jobId 调用 quest_wait。请勿假设线程已绑定或会自动唤醒。'],
+  recover:['3. Recover from failure','3. 处理验收失败'],
+  recoverText:['If exit 0 leaves an output missing, check the run and correct the output path. Keep the check. Only rerun with approval and a new requestId.','若退出码为 0 却缺少产物，先核对该次执行，再修正输出路径并保留判据。获得授权后用新 requestId 重跑。'],
+  agent:[
+    'For the selected runs in this workspace, call quest_wait with the original node and jobId and seconds=0. Return a JSON array only. Use a unique anonymous id like task-1 for each run. Include status, verdict, via, exitCode, runSeconds and verificationState from codexWorker.verification.state. Use null if absent. Keep via only for codex-turn, codex-delivery, codex-checks, success-claim-failed or success-declared（N 项） with N checked and none unchecked. Otherwise use null. No paths, logs or identifiers. Stop if jobId changed. Do not run tasks.',
+    '只查询当前工作区选定的执行记录，按原 node 和 jobId 调用 quest_wait，seconds=0。只返回 JSON 数组。每次执行用不同的化名 id（如 task-1），保留 status、verdict、via、exitCode、runSeconds，将 codexWorker.verification.state 展平为 verificationState。缺失填 null。via 只保留 codex-turn、codex-delivery、codex-checks、success-claim-failed 或无未核实项的 success-declared（N 项），其余置 null。不得包含路径、日志或真实标识。jobId 变化则停下。不派单。'
+  ],
+  exit:['Exit','退出码'],
+  working:['Running at capture','采集时仍在运行'], queued:['Waiting','等待中'], blocked:['Frozen','冻结'],
+  report:['Report only','仅报告'], delivered:['Awaiting parent','待主对话验收'], done:['Completed','已结束'],
+  mismatch:['Check failed','判据未满足'], timed:['Timed out','已超时'], stopped:['Cancelled','已取消'], skip:['Skipped','已跳过'],
+  retry:['Check the original job before retrying. Inspect its log with quest_log only after checking the jobId.','重试前先确认原执行批次，核对 jobId 后再用 quest_log 查看日志。'],
+  wait:['Query the original jobId with quest_wait to check the latest result.','按原 jobId 查询 quest_wait 以核对最新结果。'],
+  missing:['The process exited successfully but the declared checks failed. Check the output path before retrying.','进程正常退出，但声明的判据未满足。重试前请检查产物路径。'],
+  passed:['The snapshot records explicit checks as passed. Review the artifact separately.','快照记录了明确的判据通过。产物内容仍需独立复核。'],
+  manual:['Check the artifact independently. A report, delivery or normal exit alone cannot verify the result.','请独立验收产物。仅有报告、交付或正常退出不足以确认结果。'],
+  frozen:['Inspect the upstream failure before resuming this step.','请先检查上游失败原因，再恢复此步骤。']
+};
+const icons = {
+  open:'M12 16V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
+  running:'M2 12h5l3-8 4 16 3-8h5', failed:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 8v5m0 3v.1',
+  verified:'M21 11a9 9 0 1 1-5-7M8 11l4 4 9-10', review:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M12 7v5l3 2',
+  other:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18M8 12h8', arrow:'m6 9 6 6 6-6'
+};
+const icon = (name,size=15) => '<svg width="'+size+'" height="'+size+'" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[name]+'"/></svg>';
+let lang=0, page='runs', filter='all', imported=null, draft='';
+const t = key => dict[key][lang];
+const sample = [
+  {id:'Build packages',status:'running',runSeconds:83},
+  {id:'Check bundle size',status:'failed',verdict:'suspect',exitCode:0,via:'success-claim-failed',runSeconds:21},
+  {id:'Review API changes',status:'completed',verdict:'ok',via:'codex-turn',verificationState:'report-only',exitCode:0,runSeconds:44},
+  {id:'Run unit tests',status:'completed',verdict:'ok',via:'success-declared（2 项）',exitCode:0,runSeconds:124},
+  {id:'Verify lockfile',status:'completed',verdict:'ok',via:'success-declared（1 项）',exitCode:0,runSeconds:8},
+  {id:'Publish artifacts',status:'frozen'}
+];
+const sampleZh=['构建程序包','检查包体积','审核 API 变更','运行单元测试','核对依赖锁文件','发布构建产物'];
+const allowStatus = new Set(['running','dispatched','queued','waiting','pending','draft','ready','completed','failed','timeout','cancelled','skipped','frozen','blocked','judging','exited','stalled']);
+const fields = ['id','status','verdict','via','verificationState','runSeconds','exitCode'];
+const checkedVia = /^success-declared（[1-9][0-9]{0,5} 项）$/u;
+function parseSnapshot(input) {
+  if (new TextEncoder().encode(input).length>65536) throw Error();
+  const data=JSON.parse(input);
+  const rows=Array.isArray(data)?data:[data], seen=new Set();
+  if (!rows.length || rows.length>100) throw Error();
+  for (const r of rows) {
+    if (!r || Object.keys(r).some(k=>!fields.includes(k)) ||
+        typeof r.id!=='string' || !/^[\p{L}\p{N}_ -]{1,48}$/u.test(r.id) ||
+        !r.id.trim() || r.id!==r.id.trim() || seen.has(r.id) || !allowStatus.has(r.status) ||
+        (r.verdict!=null && (typeof r.verdict!=='string' || !/^[a-z][a-z0-9-]{0,31}$/.test(r.verdict))) ||
+        (r.verificationState!=null && !['passed','failed','report-only','pending-parent'].includes(r.verificationState)) ||
+        (r.via!=null && (typeof r.via!=='string' || (!checkedVia.test(r.via) &&
+         !['success-claim-failed','codex-turn','codex-delivery','codex-checks'].includes(r.via)))) ||
+        (r.exitCode!=null && !Number.isSafeInteger(r.exitCode)) ||
+        (r.runSeconds!=null && (!Number.isFinite(r.runSeconds) || r.runSeconds<0 || r.runSeconds>1e10))) throw Error();
+    seen.add(r.id);
+  }
+  return rows;
+}
+// Count only explicit, consistent evidence. A process exit or a worker report alone is insufficient.
+function classify(r) {
+  const {status:s,verificationState:v,via,verdict,exitCode}=r;
+  if (s==='timeout') return ['failed','timed','retry'];
+  if (s==='failed'||v==='failed'||via==='success-claim-failed') {
+    return via==='success-claim-failed'&&exitCode===0?['failed','mismatch','missing']:['failed','failed','retry'];
+  }
+  if (s==='running'||s==='dispatched') return ['running','working','wait'];
+  if (s==='exited'||s==='judging'||s==='stalled') return ['review','review','wait'];
+  if (s==='frozen'||s==='blocked') return ['other','blocked','frozen'];
+  if (s==='cancelled'||s==='skipped') return ['other',s==='cancelled'?'stopped':'skip','wait'];
+  if (s!=='completed') return ['other','queued','wait'];
+  if (v==='pending-parent'||verdict==='delivered'||via==='codex-delivery') return ['review','delivered','manual'];
+  if (v==='report-only'||via==='codex-turn') return ['review','report','manual'];
+  if (verdict==='ok' && exitCode===0 && ((via==='codex-checks'&&v==='passed') ||
+      (v==null&&checkedVia.test(via)))) return ['verified','verified','passed'];
+  return ['review','done','manual'];
+}
+function duration(sec) {
+  if (sec==null) return '';
+  const n=Math.round(sec);
+  return n<60?n+'s':Math.floor(n/60)+'m '+n%60+'s';
+}
+const states=['running','failed','verified','review','other'];
+const view=el('view');
+function renderRuns() {
+  const rows=(imported||sample).map((r,i)=>({...r,id:!imported&&lang?sampleZh[i]:r.id,info:classify(r)}));
+  const count=k=>rows.filter(r=>r.info[0]===k).length;
+  const shown=rows.filter(r=>filter==='all'||filter===r.info[0]);
+  view.innerHTML='<div class="row"><h2>'+t(imported?'snapshot':'summary')+'</h2><span class="end badge '+(imported?'imported':'sample')+'">'+t(imported?'local':'sample')+'</span></div>'+
+    '<div class="metrics">'+states.slice(0,3).map(k=>'<button class="'+k+'" data-filter="'+k+'" aria-pressed="'+(filter===k)+'"><span>'+icon(k)+t(k)+'</span><strong>'+count(k)+'</strong></button>').join('')+'</div>'+
+    '<div class="bar">'+states.filter(k=>count(k)).map(k=>'<span class="'+k+'" style="flex:'+count(k)+'" title="'+t(k)+' · '+count(k)+'"></span>').join('')+'</div>'+
+    '<p class="tip">'+t(imported?'static':'note')+'</p>'+
+    '<div class="row heading"><h2>'+t('count')+' <small>'+shown.length+(filter==='all'?'':' / '+rows.length)+'</small></h2>'+
+    '<select class="end" id="filter" aria-label="'+t('filter')+'">'+['all',...states].map(k=>'<option value="'+k+'" '+(k===filter?'selected':'')+'>'+t(k)+'</option>').join('')+'</select></div>'+
+    '<div class="list" id="list"></div><div class="footer"><span class="small">'+t('memory')+'</span><button id="more" class="ghost">'+t(imported?'clear':'how')+'</button></div>';
+  if(!shown.length) el('list').innerHTML='<p class="empty">'+t('none')+'</p>';
+  shown.forEach(r=>{
+    const [key,label,note]=r.info;
+    const box=document.createElement('details');
+    box.className=key;
+    box.open=!imported&&label==='mismatch';
+    box.innerHTML='<summary><span class="symbol">'+icon(key,17)+'</span><span class="name"><b></b><small>'+t(label)+'</small></span><span class="duration"></span><span class="arrow">'+icon('arrow')+'</span></summary>'+
+      '<div class="body"><div class="facts"></div><p>'+t(note)+'</p></div>';
+    box.querySelector('b').textContent=r.id;
+    box.querySelector('.duration').textContent=duration(r.runSeconds);
+    for (const value of [r.status,r.verdict,r.verificationState,r.exitCode!=null?t('exit')+' '+r.exitCode:null,r.via]) {
+      if(value==null) continue;
+      const tag=document.createElement('span');
+      tag.textContent=value;
+      box.querySelector('.facts').append(tag);
+    }
+    el('list').append(box);
+  });
+  el('filter').onchange=e=>{filter=e.target.value;renderRuns();el('filter').focus()};
+  view.querySelectorAll('[data-filter]').forEach(btn=>btn.onclick=()=>{
+    const k=btn.dataset.filter;
+    filter=filter===k?'all':k;renderRuns();view.querySelector('[data-filter="'+k+'"]').focus();
+  });
+  el('more').onclick=()=>{
+    if (!imported) return navigate('guide');
+    imported=null;filter='all';renderRuns();
+  };
+}
+function renderHelp() {
+  view.innerHTML='<div class="guide">'+['setup','check','recover'].map(k=>'<article><h2>'+t(k)+'</h2><p>'+t(k+'Text')+'</p></article>').join('')+
+    '<label for="prompt">'+t('prompt')+'</label><textarea spellcheck="false" id="prompt" rows="7" readonly></textarea>'+
+    '<div class="actions"><button id="select">'+t('select')+'</button><button id="go" class="primary">'+t('open')+'</button></div></div>';
+  el('prompt').value=t('agent');
+  el('select').onclick=()=>el('prompt').select();
+  el('go').onclick=()=>navigate('import');
+}
+function renderImport(){
+  view.innerHTML='<div class="importer"><div><h2>'+t('importTitle')+'</h2><p>'+t('privacy')+'</p></div>'+
+    '<div><label for="input">'+t('paste')+'</label><textarea id="input" rows="9" maxlength="65537" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="error"></textarea></div>'+
+    '<p role="alert" id="error"></p><div class="actions"><button class="primary" id="apply" type="button">'+t('apply')+'</button><button id="cancel" type="button">'+t('cancel')+'</button></div>'+
+    '<details><summary>'+t('prompt')+'</summary><textarea id="prompt" rows="7" readonly spellcheck="false"></textarea></details></div>';
+  el('prompt').value=t('agent');
+  el('prompt').onclick=()=>el('prompt').select();
+  const input=el('input');
+  input.placeholder=JSON.stringify({id:'task-1',status:'completed',verdict:'ok',via:'success-declared（1 项）',exitCode:0,runSeconds:12},null,2);
+  input.value=draft;
+  input.oninput=()=>{draft=input.value;el('error').textContent=''};
+  el('cancel').onclick=()=>navigate('runs');
+  el('apply').onclick=()=>{
+    try {imported=parseSnapshot(input.value)}
+    catch {el('error').textContent=t('invalid');input.focus();return}
+    filter='all';navigate('runs');
+  };
+  input.focus();
+}
+function navigate(next) {
+  if(next!=='import') draft='';
+  page=next;
+  document.documentElement.lang=lang?'zh-CN':'en';
+  el('lang').textContent=lang?'EN':'中文';
+  el('open').innerHTML=icon('open')+t('open');
+  for(const k of ['runs','guide']){
+    el(k).textContent=t(k);el(k).setAttribute('aria-pressed',String(page===k));
+  }
+  if(page==='runs') renderRuns();
+  else if(page==='guide') renderHelp();
+  else renderImport();
+}
+el('lang').onclick=()=>{lang=1-lang;navigate(page)};
+el('runs').onclick=()=>navigate('runs');
+el('guide').onclick=()=>navigate('guide');
+el('open').onclick=()=>navigate('import');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page==='import')navigate('runs')});
+navigate('runs');
+})();
+</script>
+</body>
+</html>
