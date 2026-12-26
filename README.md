@@ -119,6 +119,7 @@ Use Node.js 20 or later and npm. Choose one setup path.
 | --- | --- |
 | **DeepSeek Harness (DSH)** | Run `npx dsh-quest-service install` and select components in the [browser wizard](docs/INSTALLER.md#english). [Manual setup](#manual-setup-from-source). |
 | **Codex** | Use the script below to install the workflow plugin, Skill and MCP server. |
+| **Orca** | [Install the Quest plugin](plugins/orca-quest/). Orca can enable its MCP server for new workspaces by default. Under **Settings → MCP servers → From plugins**, limit it to trusted agents and workspaces. Keep only one Quest connection active. |
 | Other MCP clients | Configure `mcpServers` using the [MCP guide](README-MCP.md). |
 
 <a id="codex-源码安装"></a>
