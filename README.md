@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#codex-team">Multi-agent example</a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">Issues</a>
@@ -69,6 +69,16 @@
 
 ---
 
+<a id="codex-team"></a>
+
+## Two developers, one reviewer, one final check
+
+In the [Codex team example](examples/05-codex-team/README.md), one worker cleans up a name and a second writes the greeting. A read-only reviewer checks how the two files fit together. The assigning chat tests both a padded name and a blank one. **Three receipts can arrive before any acceptance test has passed.**
+
+From a checkout with Node.js 22+ and `npm ci`, run `node examples/05-codex-team/run.mjs`. The example uses a real local Quest service and MCP bridge with scripted workers. It needs no model account.
+
+For live Codex sessions, workers start read-only. An administrator can enable scoped writes so the main chat grants specific text files per job. Choose required commands or leave final testing to the main chat. Use `quest_wait` to check a job. `queue` requests a notice in the assigning thread. Only `resume` attempts to wake it, and that can use model credits.
+
 <a id="demo"></a>
 <a id="可视化工作台与-windows-托盘"></a>
 
@@ -85,7 +95,9 @@ On Windows 11, click the tray icon to check progress, switch workspaces or see w
 <a id="examples"></a>
 <a id="四个可复现的用例"></a>
 
-## Four reproducible examples
+<a id="four-reproducible-examples"></a>
+
+## Four more reproducible examples
 
 From a source checkout, run `npm ci` with Node.js 22+ and follow the links. The first three use local scripts. Each example creates a temporary workspace.
 

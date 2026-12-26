@@ -8,8 +8,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
 export async function example(kind) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'quest-sample-'));
-  const ws = path.join(home, 'lab').replaceAll('\\', '/');
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'quest-sample-'));
+  // A worker cannot receive write access inside the service's data directory.
+  const home = kind === 5 ? path.join(scratch, 'service') : scratch;
+  if (kind === 5) fs.mkdirSync(home);
+  const ws = path.join(scratch, 'lab').replaceAll('\\', '/');
   fs.mkdirSync(ws);
   const sock = net.createServer();
   await new Promise((r) => sock.listen(0, '127.0.0.1', r));
@@ -28,6 +31,15 @@ export async function example(kind) {
     judge: { graceMs: 0 },
     runGate: { enabled: false },
   };
+  if (kind === 5) {
+    // Synthetic workers and receipts stay inside this example's disposable service.
+    cfg.workersEnabled = true;
+    cfg.codexWorker = {
+      allowScopedWrite: true,
+      command: [process.execPath, fileURLToPath(new URL('./05-codex-team/fixture.mjs', import.meta.url))],
+    };
+    cfg.codexReceipts = { executable: path.join(home, 'no-external-delivery') };
+  }
   fs.writeFileSync(path.join(home, 'quest-config.json'), JSON.stringify(cfg));
   const proc = spawn(
     process.execPath,
@@ -95,7 +107,10 @@ export async function example(kind) {
           '/workbench/?ws=' + encodeURIComponent(ws) +
           '\nSign in locally using / 在本机读取临时令牌文件 ' + path.join(home,'.token'),
       );
-    if (kind === 1) {
+    if (kind === 5) {
+      const { team } = await import('./05-codex-team/team.mjs');
+      await team({ home, ws, base, token });
+    } else if (kind === 1) {
       script('background', good);
       const job = await api('run', {
         cwd: ws,
@@ -178,7 +193,7 @@ console.log('RESULT_OK');`,
   } finally {
     proc.kill();
     await exit;
-    if (path.dirname(home) === path.resolve(os.tmpdir()) && path.basename(home).startsWith('quest-sample-'))
-      fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+    if (path.dirname(scratch) === path.resolve(os.tmpdir()) && path.basename(scratch).startsWith('quest-sample-'))
+      fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
   }
 }

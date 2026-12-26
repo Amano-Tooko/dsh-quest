@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><strong>应用发布流水线</strong></a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><strong>应用发布流水线</strong></a> · <a href="#codex-team">多 Agent 协作</a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">反馈</a>
@@ -63,6 +63,16 @@
 
 ---
 
+<a id="codex-team"></a>
+
+## 两人开发，一人只读审核，主对话验收
+
+在[多 Agent 示例](examples/05-codex-team/README.md#zh)里，一个工人清理姓名中的空格，另一个工人生成问候语。审核员只读检查两个文件能否配合。**三个回执都到了，验收通过数仍是零。** 主对话还要用带空格的姓名和空白输入独立测试。
+
+下载源码，用 Node.js 22+ 执行 `npm ci`，再运行 `node examples/05-codex-team/run.mjs`。示例使用真实的本地 Quest 服务和 MCP 桥，工人由脚本模拟，无需模型账号。
+
+实际使用 Codex 时，子对话默认只读。管理员启用按任务写入后，主对话可逐次指定允许修改的文本文件，并选择由工人运行必测命令或由主对话复测。用 `quest_wait` 核对结果。`queue` 只请求向派单线程排队投递通知，`resume` 才会尝试唤醒，可能消耗模型额度。
+
 <a id="demo"></a>
 
 ## 可视化工作台与 Windows 托盘
@@ -77,7 +87,9 @@ Windows 11 用户可以直接点托盘图标，查看进度、处理提醒或切
 
 <a id="examples"></a>
 
-## 四个可复现的用例
+<a id="四个可复现的用例"></a>
+
+## 另外四个可复现的用例
 
 下载源码后，在仓库根目录使用 Node.js 22+ 执行 `npm ci`。每个示例都会创建临时工作区，前三个仅使用本地脚本。
 

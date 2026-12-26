@@ -27,24 +27,26 @@ node tools/install-codex.mjs
 
 安装器通过 CLI 添加本地市场 `dsh-quest-local` 和工作流插件 `quest`。插件包含一个 Skill。MCP 单独注册，已有同名配置会原样保留。安装后保留源码目录。如已有配置指向旧副本，请用 `codex mcp get quest` 核对入口是否是本仓库根目录的 `mcp-server.mjs`。
 
-**升级**时先等运行中的任务结束，再重启旧版 Quest 服务并新开 Codex 会话。安装器不会中断任务。旧进程不支持 `/api/node`，也不具备未读消息隔离。若缺少 `quest_wait`，检查 MCP 入口和会话是否已重新连接。
+**升级**时先等运行中的任务结束，备份 Quest 数据目录，再更新服务、MCP 桥和源码插件。按原方式重启服务并新开 Codex 会话。0.14.0 配套的 Codex 插件为 0.7.0。若未看到新工具参数，请核对 `quest_capabilities` 返回的 `serviceVersion`、`bridgeVersion` 和已安装的插件版本。
 
-**验收**先用 `quest_capabilities` 确认 nodeWait、peek、requestId 和 guardedCancel。新桥连接旧服务时 legacy 为 true，旧服务不支持带 requestId 的派单，桥会拒绝此类请求以免重复执行。再在 Codex 里说「用 Quest 查看当前工作区最近完成的节点，取其中一个的判定，不派新任务」。也可以运行 `node tests/codex-mcp.mjs` 在独立沙箱测试完整派单流程。运行 `node tests/codex-retry.mjs` 验证多客户端、重试、重派、审批、断连和服务重启。
+**验收**先用 `quest_capabilities` 确认 nodeWait、peek、requestId 和 guardedCancel。服务没有返回能力表时 `legacy` 为 true。各操作按能力标志判断，缺少 `requestId` 支持时，桥会拒绝带该参数的派单以免重复执行。再在 Codex 里说「用 Quest 查看当前工作区最近完成的节点，取其中一个的判定，不派新任务」。也可以运行 `node tests/codex-mcp.mjs` 在独立沙箱测试完整派单流程。运行 `node tests/codex-retry.mjs` 验证多客户端、重试、重派、审批、断连和服务重启。
 
 - MCP 根据客户端名或 Codex 环境变量判定来源。可在 MCP 环境中设 `QUEST_CLIENT=codex` 强制启用，其他非空值禁用自动识别。派单优先用显式 `by`，否则用 `codex:<线程标识>` 或 `codex:local`。署名只用于记录来源，不能作为回调地址。
 - 单发和手动派发后保留 `ws` 和节点 ID。用 `quest_wait` 取结果，传 `seconds: 0` 立即读，默认等 10 秒，最多设 25 秒。`waitExpired` 不表示任务超时。`gate-pending` 表示等待审批。`terminal` 包含失败、跳过和取消，需结合状态、判定和产物验收。
 - 默认用 `pull` 查询结果。需要回到原线程时，可按下文开启回执。DSH 会话路由独立。
 - 卸载本地插件可用 `codex plugin remove quest@dsh-quest-local` 和 `codex plugin marketplace remove dsh-quest-local`。仅在不再需要 MCP 时运行 `codex mcp remove quest`。
 
-### 可选的 Codex 岗位治理
+### Codex 岗位治理
 
-默认关闭。首次批准 main 后按工作区启用，DSH 登记独立。支持 `codexDeletionApproval` 时，用户确认主对话登记、换届和识别出的删除操作。主对话管理子岗位，登记后的施工和修复可直接单发。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
+[离线示例：两个开发任务、只读审核和独立验收](examples/05-codex-team/README.md)
+
+支持 `codexFirstMain` 时，全新工作区内可核实的本地顶层用户线程首次派工或申请 main 可自动登记，查询不占位。DSH 登记独立。不能自动登记时走用户审批，换届和识别出的删除操作仍需用户确认。主对话管理子岗位，登记后的施工和修复可直接单发。V2 控制台的「岗位与审批」可查看岗位、任务归属和审核意见，使用独立工作区密钥解锁本机审批。见[角色权限、审批与回退](docs/CODEX-GOVERNANCE.zh-CN.md)。
 
 ### 原线程回执（可选）
 
 先调用 `quest_capabilities`。需要 `threadBound: true` 和 `codexWake: "opt-in-best-effort"`。这表示请求携带线程 UUID 且 Quest 支持投递，无法据此判断 Codex 端在线。MCP 按每次请求的 `_meta.threadId` 寻址，只有环境变量或手写署名时拒绝主动投递。共享本机 Quest 令牌的程序仍在同一信任范围内。
 
-在 `quest_plan`、`quest_dispatch` 或 `quest_run` 传 `receipt: "queue"` 向原线程排队，传 `"resume"` 还会尝试恢复线程，可能触发模型调用。自动下游继承计划设置。同线程手动派发省略 receipt 时继承计划，显式 `"pull"` 可关闭本次投递。单独给一个节点开启回执只覆盖该节点及其修复重试。
+在 `quest_plan`、`quest_dispatch`、`quest_run` 或目标为 Codex 的 `quest_spawn` 传 `receipt: "queue"` 向原线程排队，传 `"resume"` 还会尝试恢复线程，可能触发模型调用。自动下游继承计划设置。同线程手动派发省略 receipt 时继承计划，显式 `"pull"` 可关闭本次投递。单独给一个节点开启回执只覆盖该节点及其修复重试。
 
 Quest 服务进程需要能运行支持 `codex queue` 的 CLI，并能访问原线程所在的 Codex 服务。可在 quest-config.json 顶层的 `codexReceipts` 对象设置 `executable` 为可执行文件绝对路径，或用 `remote` 指向已有的可信本机 App Server（仅 ws://127.0.0.1:端口）。每个节点仍单独记账，只有通知会合并。工作区、原线程、投递模式和计划版本分别隔离。`enabled: false` 暂停投递。改配置后等任务结束再重启 Quest。
 
@@ -83,7 +85,7 @@ Quest 启动独立的 `codex exec` 线程，交接内容通过标准输入传递
 
 若控制台显示「CLI 未返回线程 ID」，先看启动诊断。Windows 桌面版升级后，带版本号的 WindowsApps 路径可能失效，建议将 `codexWorker.command` 指向独立安装的稳定 CLI。非 Git 目录可能被 CLI 的信任检查拦截，使用已确认可信的 Git 工作目录即可，不需要上传 GitHub。派发方 ID 表示回执归属，不能当作子线程 ID。历史失败不会自动重试。
 
-需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。默认只读。启用 `codexWorker.allowScopedWrite: true` 后，主对话可将 `sandbox: "scoped-write"`、`writePaths: ["lib/view.mjs", "tests/view/"]` 与必填的 `verification` 一起传给施工或修复工人。指定工人必测用 `verification: {checks: [{command: "node --test tests/view.mjs"}]}`。主对话自行复测可选 `verification: "parent"`，此时 `delivered` 仅表示交付。只把授权内容复制进副本，交付或撤销后失效。启用后会拒绝旧版整区写入。详见[按任务授权](docs/CODEX-GOVERNANCE.zh-CN.md#按任务授权)。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
+需要支持 `exec --json --no-subagents --ignore-user-config --output-schema` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。默认只读。启用 `codexWorker.allowScopedWrite: true` 后，主对话可将 `sandbox: "scoped-write"`、`writePaths: ["lib/view.mjs", "tests/view/"]` 与必填的 `verification` 一起传给施工或修复工人。指定工人必测用 `verification: {checks: [{command: "node --test tests/view.mjs"}]}`。主对话自行复测可选 `verification: "parent"`，此时 `delivered` 仅表示交付。只把授权内容复制进副本，交付或撤销后失效。启用后会拒绝旧版整区写入。详见[按任务授权](docs/CODEX-GOVERNANCE.zh-CN.md#按任务授权)。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
 
 Codex 客户端省略 target 或指定 dsh 都会拒绝派发，避免简报误投 DSH 主对话。其他客户端省略 target 仍走 DSH。若出现 cli-not-found，请检查服务账户的 PATH，或在 codexWorker.command 中指定可执行文件的绝对路径。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。使用 `node tests/codex-worker.mjs` 和 `node tests/codex-grants.mjs` 离线验证。
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "quest",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "用 Quest 执行后台任务、检查机器判定和恢复实验进度。复用名为 quest 的 MCP 服务。"
 }

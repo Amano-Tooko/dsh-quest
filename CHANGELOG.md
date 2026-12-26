@@ -1,5 +1,14 @@
 # 更新日志 / Changelog
 
+## v0.14.0（2026-12-26）
+
+- Codex can register a verified local user thread as the first main in a new workspace. Status queries never claim a role. Handover and deletion checks remain in place.
+- Codex workers can edit selected text files in disposable copies when the administrator opts in. Reviewers stay read-only. Required checks must match CLI evidence and the final copy before write-back.
+- Receipts and the workbench distinguish delivery, reports and verified results. Try the [offline team example](examples/05-codex-team/README.md). The Codex plugin is now 0.7.0. The optional Windows tray stays at 0.13.1.
+- 全新工作区首个可核实的本地用户线程可自动登记为 Codex 主对话。只查询不占位，换届和删除仍受门禁约束。
+- 按任务写入默认关闭。启用后，施工和修复工人可在临时副本中修改指定文本文件，审核保持只读。指定必测时，写回前核对 CLI 执行证据与最终副本。
+- 回执和工作台区分交付、只读报告及验收通过。[离线协作示例](examples/05-codex-team/README.md#zh)无需模型账号。Codex 插件更新为 0.7.0，Windows 托盘沿用 0.13.1。
+
 ## v0.13.2（2026-12-25）
 
 - 修复 DSH 状态、计划和派发的返回值校验，避免保存或派发成功后误报失败。没有计划时也会显示未读提醒。
