@@ -4,14 +4,22 @@ import path from 'node:path';
 import os from 'node:os';
 import { readJson, exportReceipt } from '../lib/kanban-receipts.mjs';
 
-const usage = 'node bin/quest-kanban.mjs --ledger <ledger.jsonl> --link <card.json> --node <Quest ID> --as <public alias>';
+const usage = [
+  'dsh-quest-mcp kanban-export --demo',
+  'dsh-quest-mcp kanban-export --ledger <ledger.jsonl> --link <card.json> --node <Quest ID> --as <short alias>',
+].join('\n');
 try {
   const string = { type: 'string' };
   const { values: args } = parseArgs({ options: {
-    ledger: string, link: string, node: string, as: string, help: { type: 'boolean' },
+    ledger: string, link: string, node: string, as: string,
+    help: { type: 'boolean', short: 'h' }, demo: { type: 'boolean' },
   } });
   if (args.help) console.log(usage);
-  else {
+  else if (args.demo) {
+    if (Object.keys(args).length !== 1) throw new Error(usage);
+    const { demo } = await import('../examples/06-super-kanban/demo.mjs');
+    console.log(JSON.stringify(await demo(), null, 2));
+  } else {
     if (!args.ledger || !args.link || !args.node || !args.as) throw new Error(usage);
     const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
     if (!path.isAbsolute(home)) throw new Error('DSH_HOME must be absolute.');

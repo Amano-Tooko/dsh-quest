@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## v0.14.3（2026-12-26）
+
+- [Export a Quest receipt to DSH Super Kanban](docs/SUPER-KANBAN.md) with `kanban-export`. The opt-in CLI writes one local snapshot and never dispatches or accepts tasks. Try the synthetic retry example with `npx -y dsh-quest-service@0.14.3 kanban-export --demo`.
+- 新增 [DSH Super Kanban 只读回执导出](docs/SUPER-KANBAN.md)。指定卡片和节点后手动导出，旧任务迟到的回执不会覆盖新一次运行。看板仍需人工验收。示例使用临时目录和虚构数据。
+- Git tag v0.14.2 was reserved for the Orca catalog. The previous npm release was 0.14.1. / v0.14.2 是 Orca 目录快照，上一个 npm 版本为 0.14.1。
+
 ## v0.14.1（2026-12-26）
 
 - Windows administrators can opt in to MXC for read-only Codex CLI workers with `codexWorker.readOnlyWindowsSandbox` set to `"mxc"`. Existing defaults and write policies are unchanged. Conflicting command prefixes fail before launch. Denied commands are never retried automatically.

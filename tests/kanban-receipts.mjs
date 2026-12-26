@@ -148,12 +148,24 @@ test('invalid data, links, size limits and overlapping writers fail closed',asyn
   assert.deepEqual(fs.readdirSync(f.dir),['job-receipts.json']);
 });
 
+const cli = fileURLToPath(new URL('../bin/dsh-quest-mcp.mjs',import.meta.url));
+test('kanban-export --demo leaves the configured board untouched', t => {
+  const f=fixture(t);
+  fs.writeFileSync(f.file,'do not touch');
+  const result=JSON.parse(execFileSync(process.execPath,[cli,'kanban-export','--demo'],{
+    env:{...process.env,DSH_HOME:f.home},encoding:'utf8',windowsHide:true}));
+  assert.equal(result.synthetic,true);
+  assert.deepEqual(result.steps,['planned','failed','running','passed']);
+  assert.equal(result.snapshot.jobs[0].receipts[0].status,'passed');
+  assert.equal(f.raw(),'do not touch');
+  assert.deepEqual(fs.readdirSync(f.dir),['job-receipts.json']);
+});
 test('CLI uses DSH_HOME and only prints the short public projection',t=>{
   const f=fixture(t);
   f.write(run,done);
   const card=path.join(f.home,'link.json');
   fs.writeFileSync(card,'\uFEFF'+JSON.stringify(link));
-  const out=execFileSync(process.execPath,[fileURLToPath(new URL('../bin/quest-kanban.mjs',import.meta.url)),
+  const out=execFileSync(process.execPath,[cli,'kanban-export',
     '--ledger',f.ledger,'--link',card,'--node',node,'--as','build'],{
     env:{...process.env,DSH_HOME:f.home},encoding:'utf8',windowsHide:true});
   assert.equal(JSON.parse(out).status,'passed');

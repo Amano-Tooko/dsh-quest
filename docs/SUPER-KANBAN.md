@@ -1,22 +1,32 @@
 # Quest × DSH Super Kanban
 
-Export a single Quest node to an existing DSH task. This is a manual, local snapshot. The board reads it on refresh and still requires human acceptance. No service, API token or extra npm package is required. Tested against [DSH Super Kanban's v1 reader](https://github.com/topmindspace/dsh-super-kanban/blob/576edb662840e9ece47903ab917c95e0e610004d/docs/JOB-RECEIPTS.md) in the 0.13.0 source tree. The feature is off by default and requires a DSH build that includes job receipts. MiniMax Code does not read the file.
+Export a single Quest node to an existing DSH task. This is a manual, local snapshot. The board reads it on refresh and still requires human acceptance. The exporter runs locally without a running Quest server or API token. Tested against [DSH Super Kanban's v1 reader](https://github.com/topmindspace/dsh-super-kanban/blob/576edb662840e9ece47903ab917c95e0e610004d/docs/JOB-RECEIPTS.md) in the 0.13.0 source tree. The feature is off by default and requires a DSH build that includes job receipts. MiniMax Code does not read the file.
+
+## Try it safely · 先用模拟数据试跑
+
+```sh
+npx -y dsh-quest-service@0.14.3 kanban-export --demo
+```
+
+The [sample](../examples/06-super-kanban/demo.mjs) uses a disposable directory with a synthetic card and ledger. It prints the four states and the final v1 snapshot, without accessing the real board. No DSH installation is needed for the demo.
+
+预期输出为 `planned → failed → running → passed`。第一次命令退出码为 0，但没有通过验收。重跑时，第一轮迟到的成功回执不会覆盖第二轮的运行状态。示例只使用临时目录，无需安装看板。
 
 ## 导出一个节点
 
 1. 在运行 DSH 的机器上打开 Super Kanban。在「看板设置 → 任务更新方式 → 后台作业」开启任务回执。若没有该选项，请确认当前版本含有 [#37](https://github.com/topmindspace/dsh-super-kanban/issues/37) 的实现。
 2. 打开已关联 DSH 主会话的任务，选「更多任务操作 → 复制作业关联信息」。把 JSON 原样存到只有自己可读的本地文件。示例用主目录下的 `card.json`。其中含卡片和会话标识，请勿提交到仓库或公开粘贴。
-3. 指向所选 Quest 工作区的 `ledger.jsonl`，提供原始节点 ID 和用于看板展示的短别名。在 Quest 源码目录运行。示例中的 `WORKSPACE_KEY` 和 `test-suite` 需换成本机名称。
+3. 指向所选 Quest 工作区的 `ledger.jsonl`，提供原始节点 ID 和用于看板展示的短别名。在 DSH 所在设备运行。示例中的 `WORKSPACE_KEY` 和 `test-suite` 需换成本机名称。
 
 ```powershell
-node bin/quest-kanban.mjs --ledger "$HOME/.dsh/quests/WORKSPACE_KEY/ledger.jsonl" --link "$HOME/card.json" --node test-suite --as tests
+npx -y dsh-quest-service@0.14.3 kanban-export --ledger "$HOME/.dsh/quests/WORKSPACE_KEY/ledger.jsonl" --link "$HOME/card.json" --node test-suite --as tests
 ```
 
 4. 重新打开卡片或点击「刷新回执」。每次重跑开始和完成后再次执行导出命令。看板刷新只会重读文件，未重新导出时仍然显示上次快照。工作区更换或主会话变化后，重新核对账本和卡片。
 
 ## Quick start
 
-On the DSH host, enable **Board settings → How tasks update → Background jobs**. Choose **More task actions → Copy job link details** on the linked card. Save the JSON privately as `~/card.json`. Run the command above from the Quest source tree with your ledger path, exact Quest node ID and a short display alias. Re-export at each dispatch and after completion, then choose **Refresh receipts**. This command never dispatches, retries or accepts a task.
+On the DSH host, enable **Board settings → How tasks update → Background jobs**. Choose **More task actions → Copy job link details** on the linked card. Save the JSON privately as `~/card.json`. Run the command above with your ledger path, exact Quest node ID and a short display alias. For an offline source checkout, replace `npx -y dsh-quest-service@0.14.3 kanban-export` with `node bin/quest-kanban.mjs`. Re-export at each dispatch and after completion, then choose **Refresh receipts**. This command never dispatches, retries or accepts a task.
 
 | Quest evidence | Board |
 |---|---|
