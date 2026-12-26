@@ -54,9 +54,38 @@ node bin/dsh-quest-mcp.mjs codex-owner approve "C:\work\demo" <gateId>
 - 施工与修复按岗位授权直接单发。检测到删除时返回 `refer-risk-to-main`，由主对话向用户申请。旧服务返回 `codex-delegation-pending` 时仍交主对话办理。
 - 计划按节点 ID 比较。丢弃未完成节点需先处理 409 冲突，确认确实应移除后再带 force 提交。支持 `codexCompletedArchive` 时，主对话移出 completed 节点自动存档，存档失败保留旧计划。移出运行中节点即使 force 也拒绝。其他非 completed 节点强制移出触发用户审批，旧服务可能仍对已完成节点要求审批。单独使用 force、切换计划来源、Python 虚拟环境参数及普通内联命令不触发审批。禁止跨端派工、自动修复和修改 DSH 登记。
 - 收到 `codex-approval-pending` 后按上面的方法批准 gateId，再用原参数重试。申请从创建起有效 30 分钟。修改命令或判据须重新申请。同一 requestId 重试已受理操作时取回原回执。计划提交若丢失响应先查状态。
-- `quest_spawn` 显式指定 target=codex。role 默认为 worker，每次交接独立注入人设并记录工人线程，不自动授予常驻岗位。默认只读。仅 worker、fixer 可使用 workspace-write，还需服务配置允许写入。一次性审核工人的报告与登记审核员的签署意见分开。
+- `quest_spawn` 显式指定 target=codex。role 默认为 worker，每次交接独立注入人设并记录工人线程，不自动授予常驻岗位。默认只读。仅 worker、fixer 可由主对话按任务授权写入。一次性审核工人的报告与登记审核员的签署意见分开。
 - 删除检测只识别命令文本中的常见删除操作和计划节点移除，无法判断脚本内部、间接调用或任意代码的实际效果。已批准的计划可以按原内容调度和重派。
 - 人设用于指导行为。门禁约束新版 Codex MCP 发往 Quest 的请求，依赖本机可信客户端和线程元数据。同一系统用户的终端、直接 HTTP、旧客户端、共享令牌和授权文件不提供强隔离。审批绑定请求参数，不能保证脚本内容不变或限制命令访问范围。需要强隔离时应另外限制系统账户、文件权限和凭据。
+
+## 按任务授权
+
+服务端在现有 `quest-config.json` 的 `codexWorker` 对象内合并 `"allowScopedWrite": true`。保留原有命令和其他配置。默认关闭。升级服务和 MCP 桥后，用 `quest_capabilities` 确认 `codexScopedWrite` 为 true。旧服务不支持时，新桥会拒绝派单。无需修改 DSH 配置。
+
+主对话在用户已授权的工作内决定谁做什么。可以只派一个修复工人，也可以把不同文件分给多个工人，按需另派只读审核。下例中的 ws 和 requestId 需要替换。目录末尾保留斜杠。
+
+```json
+{
+  "target": "codex",
+  "ws": "<工作区绝对路径>",
+  "requestId": "<本次交接的唯一编号>",
+  "role": "fixer",
+  "title": "修复空列表显示",
+  "handoff": "仅修改空列表文案，提供修改依据。主对话负责运行集成测试。",
+  "sandbox": "scoped-write",
+  "writePaths": ["src/list.js", "tests/list/"],
+  "deadline_minutes": 15,
+  "receipt": "queue"
+}
+```
+
+- 子对话只拿到副本中的选定内容及交接说明。服务不会把原目录传作 CLI 写入根目录。原目录无需 Git，跳过 Git 检查仅针对新建临时副本。CLI 需支持 `--ephemeral`、`--output-schema`。
+- 支持 1–16 项相对路径。单文件允许新增，父目录须存在。目录须已存在，包含子目录，修改范围内任一原文件或目录结构并发变化会拒绝交付。上限 192 个目录及文件、单文件 1 MiB、合计 4 MiB，只收 UTF-8 文本。禁止根目录、穿越、链接、保护目录及常见凭据文件。不要向工人授权或发送密钥。
+- 工人可在副本里直接改动和测试，交回空 `edits`。也可以保持副本不变，在结构化报告里交回最多 32 项 `{"path":"src/list.js","before":"暂无条目","after":"暂无任务"}`。按顺序匹配唯一原文，只有新文件和空文件可用空原文。报告含补丁最多 32000 字符。两种方式不能混用。必需测试无法执行时报告受阻。审批失败、空交付、删除、清空已有非空文件、越界和无证据报告均不写回。
+- 用 `quest_wait` 核对原 nodeId 和 jobId。成功时 `codexWorker.writePaths` 是授权范围，`filesChanged` 是实际交付路径，`method` 为 `copy` 或 `patch`。主对话再审查差异和测试结果。一次性交付不授予常驻岗位。审核、调研和助理不能获得写入权限。
+- 用 `quest_cancel` 传原 node、jobId、ws 和原因撤销运行中的任务。调整分工要先确认旧任务终态，按新范围创建新 requestId。取消不撤销已经完成的写入。同一 requestId 仅用于原参数重试。主对话换届或关闭授权并重新加载配置，可阻止旧任务写回。关停全部写入时同时关闭旧的 `allowWrite`。
+- `grant-conflict` 表示原件变化，`grant-anchor-mismatch` 表示原文缺失或不唯一，`grant-revoked` 表示工作区或权限检查未通过。先核实文件和岗位。不要扩大权限自动重派。多文件交付失败会尝试恢复已写文件。进程崩溃、断电或 `grant-rollback-incomplete` 时需人工复核。建议使用版本控制。
+- 这些约束适用于 Quest 的本次文件交付。临时目录与 CLI 沙箱不能代替独立系统账户，也无法防御恶意本机进程或限制同一账户的所有读取行为。只有旧配置单独开启 `allowWrite: true` 时，已登记主对话仍可显式请求 `workspace-write`，该模式直接作用于原目录，缺少本节的副本和冲突保护。开启 `allowScopedWrite` 会禁用该模式。
 
 ## 拒绝、撤销、回退
 

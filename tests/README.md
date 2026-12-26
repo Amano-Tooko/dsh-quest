@@ -18,10 +18,17 @@ node tests/run-all.mjs judge    # 只跑名字里含 judge 的
 - **绝不触碰机器上正在跑的生产服务（3110）与其真实任务数据**；临时目录全部落在 `os.tmpdir()`。
 - 结束时按自己 spawn 的 PID 收尾（`taskkill /T`），不做任何按名字通配的进程清理。
 
+## Codex 单次交付
+
+`node tests/codex-grants.mjs` 启动临时服务及 MCP 桥，用本地工人替身在副本内实际改文件和运行 Node。设置环境变量 `QUEST_TEST_GRANT_DEADLINE=1` 可加测一分钟真实超时。未安装 CLI 时也能运行。
+
+`node tools/check-grant-cli.mjs` 单独使用已安装的 Codex CLI 和本机回环地址上的模拟模型响应，核对结构化报告、JSONL 和补丁写回。独立临时 CODEX_HOME，无需 API Key。该测试不执行模型的 Shell 指令。
+
 ## 覆盖清单
 
 | 文件 | 覆盖什么 |
 |---|---|
+| `codex-grants.mjs` | 主对话授权、只读角色、并行交付、权限撤销、原文冲突、受保护路径与回滚 |
 | `success-claims.mjs` | `success:` 判据的解析与校验（纯函数，含"glob 不许跨扩展名误匹配"的回归） |
 | `judge-claims.mjs` | 端到端：声明判据后判定器是否真按它判（缺产物/缺关键词/指标不达标 → suspect；纯白话 → 走通用路径） |
 | `freeze-policy.mjs` | plan 覆盖保护（409 + force + 已完成不拦 + 账本留痕）；`freeze_on: hard-fail-only` 三种声明位置；真崩溃仍冻结 |

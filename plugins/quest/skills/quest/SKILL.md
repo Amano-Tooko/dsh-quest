@@ -35,9 +35,13 @@ enabled 且 capabilities.codexDelegation 为 true 时遵守以下分工。
 
 ## Codex 工人
 
-仅当用户明确要求委派给 Codex 工人且 quest_capabilities 的 spawnTargets 包含 codex 时，调用 quest_spawn，显式传 target="codex"、ws、唯一 requestId、title 和 handoff。旧版桥省略 target 会派给 DSH。缺少支持、启动失败或返回 cli-not-found 时报告阻塞，禁止改派 DSH 或借用 quest_notify 转送。支持岗位时可用 role 指定 worker、fixer、reviewer、researcher、main-assistant。仅前两者可申请写入。默认只读，仅在用户授权并且 codexWorkerWrite 为 true 时选 sandbox="workspace-write"。交接只包含必要信息。需要回到原对话时按下节选 receipt。
+在用户已授权委派且宿主允许的范围内，主对话自行决定是否拆分任务、如何分工和验收。仅当 quest_capabilities 的 spawnTargets 包含 codex 时使用 quest_spawn，显式传 target="codex"、ws、唯一 requestId、title 和 handoff。旧版桥省略 target 会派给 DSH。缺少支持、启动失败或返回 cli-not-found 时报告阻塞，禁止改派 DSH 或借用 quest_notify 转送。支持岗位时可用 role 指定 worker、fixer、reviewer、researcher、main-assistant。默认只读。交接只包含必要信息。需要回到原对话时按下节选 receipt。
 
-记录 nodeId 和 jobId，用 quest_wait 查看 codexWorker.threadId 与简报，quest_log 查看报告。工人独立运行一次，不能用 quest_tell 追问。ok 仅证明工人交回报告，仍需核实内容和产物。结果未知时先检查原工人线程，禁止自动新派。
+主对话决定每次交付的文件，无需为每名工人申请常驻身份。仅当 capabilities.codexScopedWrite 为 true 时，主对话可为 worker 或 fixer 指定 sandbox="scoped-write" 和 writePaths，如 ["lib/view.mjs","tests/view/"]。目录须已存在并以 / 结尾。尽量分配互不重叠的文件。仅授权的文本会复制到副本。交接时提供必要的已核实上下文、验收条件，并说明由谁运行测试。小改动或已知非交互命令受限时，主对话可在交接中提供核实过的原文，要求工人直接用报告中的 edits 提交精确替换，由主对话执行集成测试。必须执行的检查受阻时如实报未完成。审核、调研和助理始终只读。
+
+范围调整先用 quest_cancel 传原 node 和 jobId，核对终态后再按新范围用新 requestId 派发。授权随任务终止。冲突或权限变化时先核对现场，禁止自动扩大范围、改用旧版 workspace-write 或另派 DSH。旧版整区写入仅在用户明确授权整个工作区且 codexWorkerWrite 为 true 时使用。
+
+记录 nodeId 和 jobId，用 quest_wait 查看 codexWorker.threadId 与简报，quest_log 查看报告。工人独立运行一次，不能用 quest_tell 追问。对 scoped-write 还要检查 codexWorker.filesChanged 和 method。主对话独立核实差异并运行必要测试，不能用工人报告代替验收。结果未知时先检查原工人线程，禁止自动新派。
 
 ## 原线程回执
 

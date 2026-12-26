@@ -77,15 +77,15 @@ quest_spawn({
 })
 ```
 
-Quest 启动独立的 `codex exec` 线程，交接内容通过标准输入传递。工人不会继承主对话历史。传入同一 requestId 和原参数可安全取回派单结果。用 `quest_wait({ ws, node: nodeId, jobId })` 查看 `codexWorker.threadId` 和简报，用 `quest_log` 取报告（最多保留 32000 个字符），用带 jobId 的 `quest_cancel` 取消。完成代表 CLI 正常退出并交回报告，产物仍由主对话验收。服务重启丢失工人输出时标记 unknown，核实线程后再决定是否重派。
+Quest 启动独立的 `codex exec` 线程，交接内容通过标准输入传递。工人不会继承主对话历史。传入同一 requestId 和原参数可安全取回派单结果。用 `quest_wait({ ws, node: nodeId, jobId })` 查看 `codexWorker.threadId` 和简报，用 `quest_log` 取报告（最多保留 32000 个字符），用带 jobId 的 `quest_cancel` 取消。完成要求 CLI 正常退出并交回带证据的完成报告。按范围写入还须交付实际文件改动，主对话负责最终验收。服务重启丢失工人输出时标记 unknown，核实线程后再决定是否重派。
 
-普通文件夹也可以单独授权。管理员在服务配置 `quest-config.json` 的 `codexWorker` 下设置 `"readOnlyNonGitRoots": ["D:/demo/project"]`，使用真实绝对路径。仅精确匹配目录的只读子任务会添加 `--skip-git-repo-check`。默认关闭，不扩展到子目录、写入任务或其他项目，不修改 Git 或 Codex 全局信任设置。只读沙箱仍允许读取文件，请仅授权可信目录。
+普通文件夹也可以单独授权。管理员在服务配置 `quest-config.json` 的 `codexWorker` 下设置 `"readOnlyNonGitRoots": ["D:/demo/project"]`，使用真实绝对路径。这项设置仅给精确匹配目录的只读子任务添加 `--skip-git-repo-check`。默认关闭，不扩展到子目录、写入任务或其他项目，不修改 Git 或 Codex 全局信任设置。只读沙箱仍允许读取文件，请仅授权可信目录。`scoped-write` 另用临时副本，Git 检查的豁免只对该副本生效。
 
 若控制台显示「CLI 未返回线程 ID」，先看启动诊断。Windows 桌面版升级后，带版本号的 WindowsApps 路径可能失效，建议将 `codexWorker.command` 指向独立安装的稳定 CLI。非 Git 目录可能被 CLI 的信任检查拦截，使用已确认可信的 Git 工作目录即可，不需要上传 GitHub。派发方 ID 表示回执归属，不能当作子线程 ID。历史失败不会自动重试。
 
-需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。允许写入需要服务端 `codexWorker.allowWrite: true` 和本次 `sandbox: "workspace-write"`，默认只读。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
+需要支持 `exec --json --no-subagents --ignore-user-config` 的 Codex CLI。使用服务账户的登录凭据，跳过用户 config.toml。可在 quest-config.json 顶层用 `codexWorker.command` 数组指定可执行文件及固定前置参数。设置 `codexWorker.enabled` 或 `workersEnabled` 为 false 可关闭。默认只读。启用 `codexWorker.allowScopedWrite: true` 后，主对话可将 `sandbox: "scoped-write"` 与 `writePaths: ["lib/view.mjs", "tests/view/"]` 一起传给施工或修复工人。只把授权内容复制进副本，交付或撤销后失效。启用后会拒绝旧版整区写入。详见[按任务授权](docs/CODEX-GOVERNANCE.zh-CN.md#按任务授权)。服务端令牌应仅交给可信客户端。超时默认 30 分钟，可设 1–240 分钟。
 
-Codex 客户端省略 target 或指定 dsh 都会拒绝派发，避免简报误投 DSH 主对话。其他客户端省略 target 仍走 DSH。若出现 cli-not-found，请检查服务账户的 PATH，或在 codexWorker.command 中指定可执行文件的绝对路径。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。运行 `node tests/codex-worker.mjs` 可离线验证。
+Codex 客户端省略 target 或指定 dsh 都会拒绝派发，避免简报误投 DSH 主对话。其他客户端省略 target 仍走 DSH。若出现 cli-not-found，请检查服务账户的 PATH，或在 codexWorker.command 中指定可执行文件的绝对路径。Codex 工人独立执行一次，暂不支持 `quest_tell` 或自动接管修复。使用 `node tests/codex-worker.mjs` 和 `node tests/codex-grants.mjs` 离线验证。
 
 ## 安装
 
