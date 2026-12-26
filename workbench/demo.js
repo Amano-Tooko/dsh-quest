@@ -115,7 +115,7 @@ function sample(step) {
     clock: now,
     title: '开孔板应力集中分析',
     nodes,
-    service: '0.14.0',
+    service: '0.14.1',
     events: events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-100),
     unread: 0,
     gates: [],

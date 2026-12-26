@@ -1,6 +1,6 @@
 {
   "name": "dsh-quest-service",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "license": "MIT",
   "type": "module",
   "description": "dsh-quest — AI 任务工作流：给 AI 的后台任务、DAG 任务线、机器判据验收、回执、自动修复、控制台（MCP，跨客户端可用）",

@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## v0.14.1（2026-12-26）
+
+- Windows administrators can opt in to MXC for read-only Codex CLI workers with `codexWorker.readOnlyWindowsSandbox` set to `"mxc"`. Existing defaults and write policies are unchanged. Conflicting command prefixes fail before launch. Denied commands are never retried automatically.
+- Clarified the [reviewer enrollment process](docs/CODEX-GOVERNANCE.zh-CN.md) and separated CLI approval errors from pending role requests. A one-off reviewer task does not register a team member.
+- Windows 只读 Codex 工人可由服务管理员显式选择 MXC。默认行为与写入策略保持不变。命令前缀冲突时拒绝启动，失败后不会自动重试。
+- 补充[常驻审核员登记与沙箱诊断步骤](docs/CODEX-GOVERNANCE.zh-CN.md)。一次性审核任务不会创建岗位申请，CLI 命令审批失败和岗位审批分别提示。
+
 ## v0.14.0（2026-12-26）
 
 - Codex can register a verified local user thread as the first main in a new workspace. Status queries never claim a role. Handover and deletion checks remain in place.

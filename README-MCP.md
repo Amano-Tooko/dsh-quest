@@ -27,7 +27,7 @@ node tools/install-codex.mjs
 
 安装器通过 CLI 添加本地市场 `dsh-quest-local` 和工作流插件 `quest`。插件包含一个 Skill。MCP 单独注册，已有同名配置会原样保留。安装后保留源码目录。如已有配置指向旧副本，请用 `codex mcp get quest` 核对入口是否是本仓库根目录的 `mcp-server.mjs`。
 
-**升级**时先等运行中的任务结束，备份 Quest 数据目录，再更新服务、MCP 桥和源码插件。按原方式重启服务并新开 Codex 会话。0.14.0 配套的 Codex 插件为 0.7.0。若未看到新工具参数，请核对 `quest_capabilities` 返回的 `serviceVersion`、`bridgeVersion` 和已安装的插件版本。
+**升级**时先等运行中的任务结束，备份 Quest 数据目录，再更新服务、MCP 桥和源码插件。按原方式重启服务并新开 Codex 会话。0.14.1 配套的 Codex 插件为 0.7.0。若未看到新工具参数，请核对 `quest_capabilities` 返回的 `serviceVersion`、`bridgeVersion` 和已安装的插件版本。
 
 **验收**先用 `quest_capabilities` 确认 nodeWait、peek、requestId 和 guardedCancel。服务没有返回能力表时 `legacy` 为 true。各操作按能力标志判断，缺少 `requestId` 支持时，桥会拒绝带该参数的派单以免重复执行。再在 Codex 里说「用 Quest 查看当前工作区最近完成的节点，取其中一个的判定，不派新任务」。也可以运行 `node tests/codex-mcp.mjs` 在独立沙箱测试完整派单流程。运行 `node tests/codex-retry.mjs` 验证多客户端、重试、重派、审批、断连和服务重启。
 
