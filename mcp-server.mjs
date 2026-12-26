@@ -503,11 +503,13 @@ questTool(
       .map((n) => ({ id: n.id, status: n.status, verdict: n.verdict || null }));
     return ok({
       workspace: r.plan?.workspace || ws || '', title: r.plan?.title || '',
-      line: { active: line.active, counts: line.counts, idleMinutes: line.idleMinutes, quiet: line.quiet, dsh: line.dsh },
+      line: { active: line.active, counts: line.counts, verdictBuckets: line.verdictBuckets, idleMinutes: line.idleMinutes, quiet: line.quiet, dsh: line.dsh },
       running, bad, pendingDelegations: r.pendingDelegations,
       recent: nodes.filter(n => n.status === 'completed')
         .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt))).slice(0, 5)
-        .map(({ id, by, verdict, completedAt }) => ({ id, by, verdict, completedAt })),
+        .map(({ id, by, verdict, completedAt, codexWorker }) => ({
+          id, by, verdict, completedAt, verificationState: codexWorker?.verification?.state,
+        })),
       plan: { owner: r.plan?.owner, codexReceipt: r.plan?.codexReceipt, planId: r.plan?.planId, nodes: planNodes, closedAt: r.plan?.closedAt || null },
       unread: (r.unread || []).slice(0, 10),
       totals: { nodes: nodes.length, ...(c || {}) },

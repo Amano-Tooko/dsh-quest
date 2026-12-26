@@ -9,6 +9,7 @@
 
 import { createCodexReceipts, validRoute, threadIdPattern } from './lib/codex-receipts.mjs';
 import { runCodexWorker } from './lib/codex-worker.mjs';
+import { nonAcceptanceBucket } from './lib/codex-verification.mjs';
 import { governance, sealPlan, deny } from './lib/codex-governance.mjs';
 import { dispatchOnce } from './lib/dispatch-receipt.mjs';
 import http from 'node:http';
@@ -4042,10 +4043,13 @@ const server = http.createServer(async (req, res) => {
       // 2026-09-23（kl P3）：failed 大数不再一锅端——拆四类让人一眼分清"实验真崩"与"记账 suspect"。
       //   ok=正常完成 | suspect=判据未命中/产物存疑（记账层） | crash=startup-failed/crashed（脚本层）
       //   infra=timeout/cancelled（执行环境/人工层）。failed 原字段保留兼容旧消费方。
-      const verdictBuckets = { ok: 0, suspect: 0, crash: 0, infra: 0 };
+      // Codex 交付和只读报告仍算生命周期完成，不能当作验收通过。
+      const verdictBuckets = { ok: 0, suspect: 0, crash: 0, infra: 0, delivered: 0, reportOnly: 0 };
       for (const n of nodes) {
-        if (n.status === 'completed') verdictBuckets.ok++;
-        else if (n.status === 'failed') {
+        if (n.status === 'completed') {
+          const bucket = nonAcceptanceBucket(n.verdict, n.codexWorker?.verification?.state);
+          verdictBuckets[bucket ?? 'ok']++;
+        } else if (n.status === 'failed') {
           if (n.verdict === 'suspect') verdictBuckets.suspect++;
           else if (['startup-failed', 'crashed', 'preflight-failed'].includes(n.verdict)) verdictBuckets.crash++;
           else verdictBuckets.infra++;   // timeout / cancelled / 未知

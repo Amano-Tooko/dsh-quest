@@ -45,6 +45,11 @@ const fixture = `
     }
   }
   emit({type:'thread.started',thread_id:require('node:crypto').randomUUID()});
+  if (mode === 'CHECKFAIL' || mode === 'CHECKPASS') {
+    fs.writeFileSync('源码 集/a.js','require("node:assert/strict").equal(21*2,'+(mode === 'CHECKFAIL'?43:42)+')');
+    const {status}=require('node:child_process').spawnSync(process.execPath,['源码 集/a.js']);
+    emit({type:'item.completed',item:{type:'command_execution',command:'node "源码 集/a.js"',status:status===0?'completed':'failed',exit_code:status}});
+  }
   if (mode.startsWith('GATE')) {
     if (mode!=='GATEMISSING') emit({type:'item.completed',item:{type:'command_execution',command:'node sample.cjs',status:'failed',exit_code:1}});
     if (mode==='GATERETRY') emit({type:'item.completed',item:{type:'command_execution',command:'node sample.cjs',status:'completed',exit_code:0}});
@@ -139,9 +144,83 @@ try {
     assert.equal((await spawn(request('OK',{writePaths:[name]}),true)).error,'grant-revoked');
   assert.equal(ledgerOf(sb.home,ws).filter(e=>e.t==='node.dispatched').length,0);
   console.log('PASS opt-in, main, actor, read-only roles, no broad fallback, unsafe paths and links');
+  // Start with exactly one patch and one unverified review in an empty workspace.
+  const buckets = async () => (await call('quest_status',{ws,verbose:true})).line.verdictBuckets;
+  const empty = await buckets();
+  const patched = await wait(await spawn(request('PATCH')));
+  assert.equal(patched.codexWorker.method,'patch',JSON.stringify(patched));
+  assert.equal(patched.verdict,'delivered');
+  assert.equal(patched.codexWorker.verification.state,'pending-parent');
+  const delivered=(await call('quest_receipts',{ws})).items.find(e=>e.jobId===patched.jobId);
+  assert.equal(delivered.verdict,'delivered');
+  assert.equal(delivered.verificationState,'pending-parent');
+  assert.equal(read(),'updated');
+  const afterPatch = await buckets();
   const review = await wait(await spawn(request('REVIEW',{role:'reviewer',sandbox:undefined,writePaths:undefined,verification:undefined})));
   assert.equal(review.status,'completed',JSON.stringify(review));
   assert.equal(review.codexWorker.sandbox,'read-only');
+  assert.equal(review.codexWorker.verification.state,'report-only');
+  const afterReview = await buckets();
+  const check = {verification:{checks:[{command:'node "源码 集/a.js"'}]}};
+  const failed = await wait(await spawn(request('CHECKFAIL',check)));
+  assert.equal(failed.codexWorker.verification.state,'failed');
+  assert.equal(failed.codexWorker.verification.checks[0].actualExit,1);
+  assert.equal(read(),'updated');
+  const afterFail = await buckets();
+  const passed = await wait(await spawn(request('CHECKPASS',check)));
+  assert.equal(passed.codexWorker.verification.state,'passed');
+  assert.equal(passed.codexWorker.verification.checks[0].actualExit,0);
+  const afterPass = await buckets();
+  const snapshots = [empty,afterPatch,afterReview,afterFail,afterPass];
+  console.log('Q2 empty / patch / review / failed check / passed check', JSON.stringify(snapshots));
+  assert.deepEqual(snapshots.map(b=>b.ok),[0,0,0,0,1]);
+  assert.deepEqual(snapshots.map(b=>b.delivered),[0,1,1,1,1]);
+  assert.deepEqual(snapshots.map(b=>b.reportOnly),[0,0,1,1,1]);
+  assert.deepEqual(snapshots.map(b=>b.infra),[0,0,0,1,1]);
+  const brief = await call('quest_status',{ws});
+  assert.deepEqual(brief.line.verdictBuckets,afterPass);
+  assert.equal(brief.totals.completed,3);
+  assert.equal(brief.recent.find(n=>n.id===review.id).verificationState,'report-only');
+  assert.equal(brief.recent.find(n=>n.id===patched.id).verificationState,'pending-parent');
+  assert.equal(brief.recent.find(n=>n.id===passed.id).verificationState,'passed');
+  const panel = '/api/workbench?ws='+encodeURIComponent(ws);
+  const rows = (await sb.api('GET',panel)).json.nodes;
+  assert.deepEqual(rows.filter(n=>n.first).map(n=>n.first).sort(),['failed','ok']);
+  assert.deepEqual(rows.filter(n=>n.final).map(n=>n.final).sort(),['failed','ok']);
+  const tray = (await sb.api('GET',panel+'&tray=1')).json;
+  assert.equal(tray.completed,3);
+  assert.equal(tray.successes,1);
+  assert.equal(tray.failures,1);
+  assert.equal(tray.recent.find(n=>n.id===review.id && !n.receipt).reason,'仅交回报告');
+  const radar = (await sb.api('GET','/api/tech-radar?refresh=1')).json;
+  assert.equal(radar.meta.totalNodes,4);
+  assert.equal(radar.meta.okRate,50);
+  assert.equal(radar.domains[0].okRate,0.5);
+  console.log('PASS delivery, report and checked outcomes stay distinct in MCP, workbench, tray and radar');
+  // A second, isolated legacy ledger, including a pre-verification Codex worker
+  // and a completion without a judgment. Never infer verification from role.
+  const legacy = [
+    {t:'node.dispatched',node:'quick-old'},
+    {t:'node.completed',node:'quick-old'},
+    {t:'node.dispatched',node:'codex-old',codexWorker:true,role:'reviewer',jobId:'old'},
+    {t:'node.judged',node:'codex-old',via:'codex-turn',verdict:'ok'},
+    {t:'node.completed',node:'codex-old'},
+    {t:'node.dispatched',node:'quick-suspect'},
+    {t:'node.judged',node:'quick-suspect',verdict:'suspect'},
+    {t:'node.failed',node:'quick-suspect'},
+    {t:'node.dispatched',node:'quick-crash'},
+    {t:'node.judged',node:'quick-crash',verdict:'crashed'},
+    {t:'node.failed',node:'quick-crash'},
+    {t:'node.dispatched',node:'quick-timeout'},
+    {t:'node.timeout',node:'quick-timeout'},
+  ];
+  fs.writeFileSync(path.join(sb.home,'ws','plan.md'),'workspace: ws\n');
+  fs.writeFileSync(path.join(sb.home,'ws','ledger.jsonl'),legacy.map(e=>JSON.stringify({...e,at:new Date().toISOString()})).join('\n')+'\n');
+  const old = (await sb.api('GET','/api/status?ws=ws&peek=1&ui=1')).json;
+  assert.deepEqual(old.line.verdictBuckets,{ok:2,suspect:1,crash:1,infra:1,delivered:0,reportOnly:0});
+  assert.deepEqual(await buckets(),afterPass);
+  console.log('PASS legacy ledger and workspace isolation',JSON.stringify(old.line.verdictBuckets));
+  reset();
   const first = request('OK');
   const [one,two] = await Promise.all([spawn(first),spawn(request('SECOND',{role:'fixer',writePaths:['b.txt']}))]);
   const [a,b] = await Promise.all([wait(one),wait(two)]);
@@ -160,14 +239,6 @@ try {
   assert.equal(fs.readFileSync(path.join(sub,'child','result.txt'),'utf8'),'42');
   console.log('PASS real edit and verification in disposable copy, disjoint grants, new files, nested directory, idempotency');
   reset();
-  const patched = await wait(await spawn(request('PATCH')));
-  assert.equal(patched.codexWorker.method,'patch',JSON.stringify(patched));
-  assert.equal(patched.verdict,'delivered');
-  assert.equal(patched.codexWorker.verification.state,'pending-parent');
-  const delivered=(await call('quest_receipts',{ws})).items.find(e=>e.jobId===patched.jobId);
-  assert.equal(delivered.verdict,'delivered');
-  assert.equal(delivered.verificationState,'pending-parent');
-  assert.equal(read(),'updated');
   const created = await wait(await spawn(request('PATCHNEW',{writePaths:['new.txt']})));
   assert.equal(created.status,'completed');
   assert.equal(fs.readFileSync(path.join(ws,'new.txt'),'utf8'),'new text');
@@ -215,7 +286,7 @@ try {
   assert.equal(read(),'preserve local edit');
   assert.equal(policy.owner(ws,'list').gates.length,0);
   const events = ledgerOf(sb.home,ws);
-  assert.equal(events.filter(e=>e.t==='codex.applied').length,5);
+  assert.equal(events.filter(e=>e.t==='codex.applied').length,6);
   assert.ok(!JSON.stringify(events).includes('preserve local edit'));
   console.log('PASS original edit conflict, service opt-out, revoke and reappoint, no permanent rights');
   const checked={verification:{checks:[{command:'node sample.cjs'}]}};

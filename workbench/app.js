@@ -127,6 +127,8 @@ const agent = (n) =>
         ? 'DSH · ' + n.agent.slice(8, 14)
         : n.agent
     : '未署名';
+const handoffLabel = (n) => n.verificationState === 'report-only' ? '仅交回报告' :
+  n.verdict === 'delivered' || n.verificationState === 'pending-parent' ? '待主对话验收' : '';
 const tag = (n) => n.verdict === 'delivered' ? '<span class="pill pending"><i class="dot"></i>已交付</span>' :
   `<span class="pill ${labels[n.status] ? n.status : 'pending'}"><i class="dot"></i>${n.fix ? '修复中' : labels[n.status] || esc(n.status)}</span>`;
 const title = (n) => n.title || n.id;
@@ -186,7 +188,7 @@ function kpis() {
 }
 function task(n) {
   const a = agent(n);
-  return `<button class="task" data-id="${esc(n.id)}"><span class="avatar ${n.status === 'failed' ? 'bad' : /Codex/.test(a) ? 'ok' : /DeepSeek/.test(a) ? 'run' : 'violet'}">${ic(n.plan ? 'flow' : 'terminal')}</span><span class="grow">${clip(title(n), 'b')}${clip((n.plan ? data.title || 'Plan' : n.role ? 'Codex 子任务' : 'Quick') + ' · ' + (latest.get(n.id) || n.verdict || n.role || n.id), 'small')}</span><span class="agent">${clip(a)}<small>${n.fix ? '自动修复' : n.verdict === 'delivered' ? '待主对话验收' : matches(n, 'verify') ? '等待验收' : n.verdict ? '已判定' : n.status === 'running' ? '等待输出验收' : '尚无判定'}</small></span>${tag(n)}<span class="clock mono">${elapsed(n)}</span>${ic('right', 14)}</button>`;
+  return `<button class="task" data-id="${esc(n.id)}"><span class="avatar ${n.status === 'failed' ? 'bad' : /Codex/.test(a) ? 'ok' : /DeepSeek/.test(a) ? 'run' : 'violet'}">${ic(n.plan ? 'flow' : 'terminal')}</span><span class="grow">${clip(title(n), 'b')}${clip((n.plan ? data.title || 'Plan' : n.role ? 'Codex 子任务' : 'Quick') + ' · ' + (latest.get(n.id) || handoffLabel(n) || n.verdict || n.role || n.id), 'small')}</span><span class="agent">${clip(a)}<small>${n.fix ? '自动修复' : handoffLabel(n) || (matches(n, 'verify') ? '等待验收' : n.verdict ? '已判定' : n.status === 'running' ? '等待输出验收' : '尚无判定')}</small></span>${tag(n)}<span class="clock mono">${elapsed(n)}</span>${ic('right', 14)}</button>`;
 }
 function pager(length, size = 50) {
   if (length <= size) return '';
@@ -275,7 +277,7 @@ function feed(limit = 0) {
                 : e.t === 'node.judged'
                   ? 'verify'
                   : 'time';
-          return `<button class="event" ${n ? 'data-id="' + esc(e.id) + '"' : 'disabled'}><span class="evic ${bad ? 'bad' : k === 'completed' ? 'ok' : k === 'verify' ? 'violet' : 'run'}">${ic(k, 15)}</span><span class="grow">${clip([verbs[e.t] || e.t, e.verdict || e.status].filter(Boolean).join(' · '), 'b')}${clip(n ? title(n) : (e.id || '工作区') + (e.job ? ' · 历史批次 ' + e.job : ' · 批次未知，无法查看日志'), 'small')}</span><time title="${esc(e.at)}">${time(e.at)}</time></button>`;
+          return `<button class="event" ${n ? 'data-id="' + esc(e.id) + '"' : 'disabled'}><span class="evic ${bad ? 'bad' : k === 'completed' ? 'ok' : k === 'verify' ? 'violet' : 'run'}">${ic(k, 15)}</span><span class="grow">${clip(handoffLabel(e) || [verbs[e.t] || e.t, e.verdict || e.status].filter(Boolean).join(' · '), 'b')}${clip(n ? title(n) : (e.id || '工作区') + (e.job ? ' · 历史批次 ' + e.job : ' · 批次未知，无法查看日志'), 'small')}</span><time title="${esc(e.at)}">${time(e.at)}</time></button>`;
         })
         .join('') || empty('暂无账本事件')) +
       '</div>',
@@ -881,7 +883,7 @@ async function inspect(id, offset = 0) {
   logController?.abort();
   logController = new AbortController();
   const pair = (k, v) => `<div class="pair"><span>${k}</span><span>${esc(v || '—')}</span></div>`;
-  d.innerHTML = `<div class="between">${tag(n)}${button('close', '关闭', 'close')}</div><h1 style="margin:20px 0">${esc(title(n))}</h1>${pair('节点 ID', id)}${pair('工作流', n.plan ? data.title : '独立任务')}${pair('派发 / 线程', n.agent)}${pair('任务编号', n.job)}${pair('运行耗时', duration(n.sec ?? (n.started ? ((data.clock || Date.now()) - Date.parse(n.started)) / 1000 : null)))}${pair('机器判定', n.verdict)}${pair('回执状态', n.receipt)}${pair('独立审核', n.review)}${pair('状态说明', reason(n))}<div class="bar">上游依赖　${(n.after || []).map((x) => `<button data-id="${esc(x)}">${esc(x)}</button>`).join('') || '无'}</div><br><div class="between"><h2>${offset ? '历史输出' : '最近输出'}</h2><div>${button('older', '向前读取')} ${button('log', '最新', 'refresh')}</div></div><pre id="output">读取中…</pre>${demo ? '' : button('legacy', '打开完整控制台处理', 'link')}`;
+  d.innerHTML = `<div class="between">${tag(n)}${button('close', '关闭', 'close')}</div><h1 style="margin:20px 0">${esc(title(n))}</h1>${pair('节点 ID', id)}${pair('工作流', n.plan ? data.title : '独立任务')}${pair('派发 / 线程', n.agent)}${pair('任务编号', n.job)}${pair('运行耗时', duration(n.sec ?? (n.started ? ((data.clock || Date.now()) - Date.parse(n.started)) / 1000 : null)))}${pair('机器判定', handoffLabel(n) || n.verdict)}${pair('回执状态', n.receipt)}${pair('独立审核', n.review)}${pair('状态说明', reason(n))}<div class="bar">上游依赖　${(n.after || []).map((x) => `<button data-id="${esc(x)}">${esc(x)}</button>`).join('') || '无'}</div><br><div class="between"><h2>${offset ? '历史输出' : '最近输出'}</h2><div>${button('older', '向前读取')} ${button('log', '最新', 'refresh')}</div></div><pre id="output">读取中…</pre>${demo ? '' : button('legacy', '打开完整控制台处理', 'link')}`;
   d.dataset.node = id;
   if (!d.open) d.showModal();
   const el = $('#output');
