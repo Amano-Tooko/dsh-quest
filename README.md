@@ -19,6 +19,7 @@
   <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#codex-team">Multi-agent example</a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
+  <a href="plugins/orca-quest/">Orca plugin</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">Issues</a>
 </p>
 

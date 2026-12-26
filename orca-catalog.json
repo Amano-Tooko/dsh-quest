@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "Quest for Orca",
+  "owner": "amano-tooko",
+  "plugins": [
+    {
+      "id": "amano-tooko.quest",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/Amano-Tooko/dsh-quest.git",
+        "ref": "main",
+        "path": "plugins/orca-quest"
+      },
+      "description": "Run background jobs with your agent and check their results. Inspect a sanitized snapshot in the Quest sidebar.",
+      "categories": [
+        "panels",
+        "mcp"
+      ],
+      "releases": [
+        {
+          "version": "0.1.0",
+          "commit": "5e51b658f1cb1353c01a60ff84f661cdb1515277",
+          "contentHash": "3fa68152d5809a4a1b6651b92c3112256a5ff81b1979454f41a4687a1fb3a933",
+          "execution": "sandboxed-ui",
+          "minimumOrca": "1.4.276",
+          "name": "Quest",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "Quest"
+            },
+            {
+              "kind": "mcpServers",
+              "name": "quest",
+              "detail": "npx -y dsh-quest-service@0.14.1"
+            }
+          ],
+          "images": {
+            "icon": {
+              "path": "plugins/orca-quest/icon.png",
+              "alt": "Quest",
+              "sha256": "3824d53a99efbe33807a72cb2eea1713564f7f1f73b67f114c527f4de403fa1c",
+              "width": 256,
+              "height": 256
+            },
+            "cover": {
+              "path": "plugins/orca-quest/cover.png",
+              "alt": "A sample Quest task fails its output check despite exiting with code zero.",
+              "sha256": "0ad544311c7fd9dc2f8bf7a3e0303ffd03c33edf564cf16b4a9816fd8a694f50",
+              "width": 1600,
+              "height": 1000
+            },
+            "screenshots": [
+              {
+                "path": "plugins/orca-quest/preview.png",
+                "alt": "Quest sample task lists in light and dark themes with an imported two-run snapshot in Chinese.",
+                "sha256": "5b8dc4e10e4fafc1b843bbe014dd2094235ee9371148f186af1cdc78c2ce0214",
+                "width": 1600,
+                "height": 1000
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
