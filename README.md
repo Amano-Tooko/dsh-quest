@@ -154,6 +154,7 @@ Open the [local dashboard](http://127.0.0.1:3110/dashboard). Look for `42` in th
 
 ## More
 
+- **DSH Super Kanban** · [Export a read-only job receipt to a task card](docs/SUPER-KANBAN.md) (manual snapshot, DSH only).
 - **Guides** · [User guide](docs/GUIDE.md) · [Roles and approvals](docs/CODEX-GOVERNANCE.zh-CN.md) · [Workspace templates](templates/) · [Artifacts](docs/ARCHIVE.md)
 - **Development** · [Architecture](docs/ARCHITECTURE.md) · [Design notes](docs/DESIGN.md) · [Changelog](CHANGELOG.md)
 - **Related projects** · [cae-lanes](https://github.com/Amano-Tooko/cae-lanes) · [paper-fetch-mcp](https://github.com/Amano-Tooko/paper-fetch-mcp) · [mcp-libre](https://github.com/Amano-Tooko/mcp-libre) · [qq-bridge-work](https://github.com/Amano-Tooko/qq-bridge-work)
