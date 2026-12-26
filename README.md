@@ -1,29 +1,29 @@
 <!-- mcp-name: io.github.Amano-Tooko/dsh-quest -->
 
+<p align="center"><strong>English</strong> &nbsp;·&nbsp; <a href="README.zh.md">简体中文</a></p>
+
 <p align="center">
-  <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · AI 任务编排与验收" width="640"></a>
+  <a href="#quick-start"><img src="assets/quest-cover-en.png" alt="dsh-quest · AI task orchestration. Run in the background. Verify every step." width="640"></a>
 </p>
 
-<h3 align="center">现有 AI Agent 的可靠任务执行层</h3>
+<a id="现有-ai-agent-的可靠任务执行层"></a>
+
+<h3 align="center">A reliable task execution layer for the AI agents you already use</h3>
 
 <p align="center">
-  让 AI 在后台跑构建、测试和批处理任务，按你设定的标准逐步验收。<br>Quest 在本地运行，支持 MCP。每一步的进度、日志和验收结果都能在控制台查看。
-</p>
-
-<p align="center">
-  <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><strong>应用发布流水线</strong></a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
-  <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
-  <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
-  <a href="https://github.com/Amano-Tooko/dsh-quest/issues">反馈</a>
+  Run builds, tests and batch jobs in the background. Quest checks each step against your criteria.<br>Quest runs locally, supports MCP and shows progress, logs and results for each step in the dashboard.
 </p>
 
 <p align="center">
-  <sub><strong>简体中文</strong> · <a href="README.en.md">English</a></sub>
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
+  <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Amano-Tooko/dsh-quest/issues">Issues</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Amano-Tooko/dsh-quest/releases"><img alt="version" src="https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&amp;sort=semver"></a>
+  <a href="https://github.com/Amano-Tooko/dsh-quest/releases"><img alt="version" src="https://img.shields.io/github/v/tag/Amano-Tooko/dsh-quest?label=version&amp;sort=semver"></a>
   <a href="https://www.npmjs.com/package/dsh-quest-service"><img alt="npm" src="https://img.shields.io/npm/v/dsh-quest-service"></a>
   <a href="https://registry.modelcontextprotocol.io/v0.1/servers/io.github.Amano-Tooko%2Fdsh-quest/versions/latest"><img alt="Official MCP Registry: io.github.Amano-Tooko/dsh-quest" src="https://img.shields.io/badge/MCP%20Registry-listed-237d54"></a>
   <br>
@@ -35,32 +35,34 @@
 ---
 
 <p align="center">
-  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
-  <sub>点击「下一步」，看集成测试失败后，Quest 如何暂停后续任务、重试并完成打包。演示使用模拟数据。 <a href="https://amano-tooko.github.io/dsh-quest/?case=simulation">工程仿真实验室</a></sub>
+  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>Step through a failed integration test, a retry and packaging. Synthetic data only. <a href="https://amano-tooko.github.io/dsh-quest/en/?case=simulation">Engineering simulation</a></sub>
 </p>
-<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
-## 为什么用 Quest
+<a id="为什么用-quest"></a>
+
+## Why Quest
 
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <strong>后台执行与断点续跑</strong><br><br>
-      关掉对话，训练、仿真或编译仍在后台运行。机器重启后，支持断点恢复的任务可从上次保存的位置继续。
+      <strong>Background jobs and checkpoints</strong><br><br>
+      Training, simulations and builds keep running after you close the chat. After a reboot, jobs that support checkpoints can resume from the last save.
     </td>
     <td width="50%" valign="top">
-      <strong>依赖调度与条件分支</strong><br><br>
-      仿真结束后自动检查数据，检查通过再启动训练。如果缺了几组数据，就按预设分支补跑对应工况。
+      <strong>Dependencies and conditional branches</strong><br><br>
+      After a simulation, Quest checks the data. Set the workflow to start training if the checks pass or rerun missing cases if they fail.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>自动验收与失败修复</strong><br><br>
-      命令结束后，Quest 按约定检查日志、文件或指标。验收失败时，可按预设次数尝试自动修复并重跑。
+      <strong>Automatic checks and repairs</strong><br><br>
+      Even after a clean exit, Quest checks the logs, files or metrics you specify. Enable automatic repairs to retry failed tasks within a set limit.
     </td>
     <td width="50%" valign="top">
-      <strong>多 Agent 协作与岗位权限</strong><br><br>
-      为每个 Agent 配置岗位与权限，回执定向返回派单对话。谁派单、谁执行、验收是否通过，都能在任务账本里查到。
+      <strong>Agent roles and permissions</strong><br><br>
+      Set permissions per agent and route receipts back to the assigning chat. The task ledger shows who assigned each job, who ran it and whether it passed.
     </td>
   </tr>
 </table>
@@ -68,43 +70,49 @@
 ---
 
 <a id="demo"></a>
+<a id="可视化工作台与-windows-托盘"></a>
 
-## 可视化工作台与 Windows 托盘
+## Workbench and Windows tray
 
-在本机 Quest 服务地址打开 `/workbench/`。切换工作区跟踪进度和日志，点开依赖图查看哪个节点阻塞了下游。验收记录和回执按执行批次区分。任务摘要和 Python 资源监控按需接入，原控制台仍然可用。
+Open `/workbench/` on your local Quest service. Switch workspaces, follow running tasks, inspect logs and open dependencies to see why a node is blocked. Verification and receipt history distinguish retries. Task summaries and Python metrics are optional. The original dashboard remains available.
 
-Windows 11 用户可以直接点托盘图标，查看进度、处理提醒或切换工作区。便携程序独立安装，通过本地签名握手连接服务。默认不开机启动，EXE 尚未进行数字签名。
+On Windows 11, click the tray icon to check progress, switch workspaces or see what needs attention. The optional portable app uses a local signed handshake. Startup is off by default. The executable is unsigned.
 
 <p align="center"><img src="assets/tray-light.png" width="38%" alt="Quest Tray · light"> &nbsp; <img src="assets/tray-dark.png" width="38%" alt="Quest Tray · dark"></p>
 
-[Windows x64 ZIP · v0.13.1](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.1/QuestTray-0.13.1-win-x64.zip) · [安装与卸载](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.1)
+[Windows x64 ZIP · v0.13.1](https://github.com/Amano-Tooko/dsh-quest/releases/download/v0.13.1/QuestTray-0.13.1-win-x64.zip) · [Install and uninstall](desktop/README.md) · [SHA-256](https://github.com/Amano-Tooko/dsh-quest/releases/tag/v0.13.1)
 
 <a id="examples"></a>
+<a id="四个可复现的用例"></a>
 
-## 四个可复现的用例
+## Four reproducible examples
 
-下载源码后，在仓库根目录使用 Node.js 22+ 执行 `npm ci`。每个示例都会创建临时工作区，前三个仅使用本地脚本。
+From a source checkout, run `npm ci` with Node.js 22+ and follow the links. The first three use local scripts. Each example creates a temporary workspace.
 
-1. [后台执行](examples/01-background-task/)　运行一条命令，检查输出标记。
-2. [并行工作流](examples/02-workflow/)　两条分支都完成后再合并结果。
-3. [失败与恢复](examples/03-failure-recovery/)　缺少交付物时阻塞下游，修复后重新验收。
-4. [开源仿真](examples/04-cae-simulation/)　通过 cae-lanes 运行 CalculiX 悬臂梁算例并独立复核结果。
+1. [Background task](examples/01-background-task/) checks the output of a single command.
+2. [Parallel workflow](examples/02-workflow/) joins two branches after both succeed.
+3. [Failure and recovery](examples/03-failure-recovery/) blocks publication when output is missing and retries after repair.
+4. [Open simulation](examples/04-cae-simulation/) runs a CalculiX beam study and independently checks the results with cae-lanes.
 
-## 快速开始 / Quick Start
+<a id="快速开始--quick-start"></a>
 
-> [从 0.12.2 升级？如需保留未读通知，请在停服前查看迁移步骤。](docs/UPGRADE-0.13.md)
+## Quick start
 
-准备好 Node.js 20 或更高版本和 npm，然后按客户端选择一种方式。
+> [Upgrading from 0.12.2? Preserve unread notifications before stopping your service.](docs/UPGRADE-0.13.md)
 
-| 客户端 | 安装方式 |
+Use Node.js 20 or later and npm. Choose one setup path.
+
+| Client | Setup |
 | --- | --- |
-| **DeepSeek Harness (DSH)** | 运行 `npx dsh-quest-service install`，按[浏览器向导](docs/INSTALLER.md)选择组件。也可[手动安装](docs/GUIDE.md#manual-setup)。 |
-| **Codex** | 用下方脚本安装工作流插件、Skill 和 MCP 服务。 |
-| 其他 MCP 客户端 | 按 [MCP 指南](README-MCP.md) 配置 `mcpServers`。 |
+| **DeepSeek Harness (DSH)** | Run `npx dsh-quest-service install` and select components in the [browser wizard](docs/INSTALLER.md#english). [Manual setup](#manual-setup-from-source). |
+| **Codex** | Use the script below to install the workflow plugin, Skill and MCP server. |
+| Other MCP clients | Configure `mcpServers` using the [MCP guide](README-MCP.md). |
 
-### Codex 源码安装
+<a id="codex-源码安装"></a>
 
-需要 Git 和支持 `codex plugin` 的 Codex CLI。已有源码时，在仓库根目录从 `npm ci` 开始。
+### Install from source for Codex
+
+You need Git and a Codex CLI with `codex plugin` support. If you have a checkout, start at `npm ci` in the repository root.
 
 ```sh
 git clone https://github.com/Amano-Tooko/dsh-quest.git
@@ -114,30 +122,79 @@ node tools/install-codex.mjs
 codex mcp get quest
 ```
 
-**安装后请保留源码目录。** 安装器会保留同名 MCP 配置。用最后一条命令确认入口指向当前仓库的 `mcp-server.mjs`。默认用 `quest_wait` 查询结果，也可[配置原线程回执](README-MCP.md#codex)。
+**Keep the checkout after installation.** The installer preserves existing Quest MCP settings. Check that the last command points to this checkout’s `mcp-server.mjs`. Use `quest_wait` to retrieve results or [enable thread receipts](README-MCP.md#codex).
 
-### 5 分钟上手 / First run
+<a id="5-分钟上手--first-run"></a>
 
-新开一个会话，确认能看到 `quest_run`、`quest_plan` 和 `quest_log`，然后发出这条指令。
+### First run (5 minutes)
 
-> 用 quest_run 在当前工作区执行 `node -e "console.log(42)"`，把 42 设为成功关键词。运行结束后，给我看判定和日志。
+Start a new session, check that `quest_run`, `quest_plan` and `quest_log` are available, then try this prompt.
 
-打开[本机控制台](http://127.0.0.1:3110/dashboard)，检查日志中是否出现 `42`，判定是否为 `ok`。
+> Use quest_run in this workspace to run `node -e "console.log(42)"` with 42 as the success keyword. Show me the verdict and log when it finishes.
+
+Open the [local dashboard](http://127.0.0.1:3110/dashboard). Look for `42` in the log and an `ok` verdict.
 
 ---
 
-## 更多
+<a id="更多"></a>
 
-- **使用指南** · [详细文档](docs/GUIDE.md) · [岗位与审批](docs/CODEX-GOVERNANCE.zh-CN.md) · [工作区模板](templates/) · [产物归档](docs/ARCHIVE.md)
-- **开发文档** · [架构](docs/ARCHITECTURE.md) · [设计取舍](docs/DESIGN.md) · [更新日志](CHANGELOG.md)
-- **相关项目** · [cae-lanes](https://github.com/Amano-Tooko/cae-lanes) · [paper-fetch-mcp](https://github.com/Amano-Tooko/paper-fetch-mcp) · [mcp-libre](https://github.com/Amano-Tooko/mcp-libre) · [qq-bridge-work](https://github.com/Amano-Tooko/qq-bridge-work)
-- 🎄 [年度节点圣诞树](tree/README.md)
-- **许可** · [MIT](LICENSE)
+## More
 
-如果 Quest 帮你跑通了工作流，欢迎点个 Star，或在 [Issues](https://github.com/Amano-Tooko/dsh-quest/issues) 分享你的使用场景。
+- **Guides** · [User guide](docs/GUIDE.md) · [Roles and approvals](docs/CODEX-GOVERNANCE.zh-CN.md) · [Workspace templates](templates/) · [Artifacts](docs/ARCHIVE.md)
+- **Development** · [Architecture](docs/ARCHITECTURE.md) · [Design notes](docs/DESIGN.md) · [Changelog](CHANGELOG.md)
+- **Related projects** · [cae-lanes](https://github.com/Amano-Tooko/cae-lanes) · [paper-fetch-mcp](https://github.com/Amano-Tooko/paper-fetch-mcp) · [mcp-libre](https://github.com/Amano-Tooko/mcp-libre) · [qq-bridge-work](https://github.com/Amano-Tooko/qq-bridge-work)
+- 🎄 [Your year in Quest](tree/README.md)
+- **License** · [MIT](LICENSE)
+
+If Quest helps your workflow, give it a star or share your use case in [Issues](https://github.com/Amano-Tooko/dsh-quest/issues).
 
 <details>
-<summary><strong>Star 趋势</strong></summary>
+<summary><strong>Plan syntax, architecture and manual setup</strong></summary>
+
+## Task line format
+
+```markdown
+# Task line: <one sentence about what is being verified>
+workspace: <abs path>
+
+---node: train---
+command: <python abs path> train.py --lr 1e-4
+cwd: <working dir>
+expect_minutes: 240          # timeout guard = 2x
+after: gen-data              # dependency: auto-run after upstream succeeds
+success: log tail contains "training complete" and produces model.pt
+auto_fix: true
+fix_budget: 2
+handoff: |
+  verify X under condition Y;
+  watch val_loss, healthy < 1e-3;
+  OOM prints batch retry first...
+```
+
+Full field reference and a five-stage research pipeline skeleton: [PLAN-TEMPLATE.md](PLAN-TEMPLATE.md). Design notes: [docs/DESIGN.md](docs/DESIGN.md).
+
+## Architecture
+
+Runtime topology and the layered governance model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
+`docs/architecture.svg` · plan-node traceability: `docs/plan-node-trace.png`.
+
+## Manual setup (from source)
+
+Requires Node.js ≥ 20. **DSH is not required** — quest runs standalone (mechanical mode); DSH is only needed for optional task summaries and auto-fix.
+
+```bash
+git clone https://github.com/Amano-Tooko/dsh-quest.git && cd dsh-quest
+node server.mjs                # service starts: dashboard http://127.0.0.1:3110/dashboard
+# MCP server: node mcp-server.mjs (stdio; wire it into any MCP host)
+```
+
+Then edit `~/.dsh/quests/quest-config.json` (notification sink; off by default) and restart the service.
+For DSH: link/copy `dsh-plugin/` into your profile and add `"dsh-quest"` to `dsh.profile.bundles`; copy `presets/quest-worker` and `presets/quest-fixer` into `~/.dsh/.agent-presets/`.
+
+</details>
+
+<details>
+<summary><strong>Star history</strong></summary>
 
 <p align="center">
   <a href="https://www.star-history.com/#Amano-Tooko/dsh-quest&amp;Date"><img src="https://api.star-history.com/svg?repos=Amano-Tooko/dsh-quest&amp;type=Date" alt="dsh-quest GitHub star history" width="760"></a>
