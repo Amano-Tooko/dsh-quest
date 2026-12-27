@@ -1,0 +1,3 @@
+- insert:
+    - id: quest-verifier
+      name: dsh-quest-verifier
