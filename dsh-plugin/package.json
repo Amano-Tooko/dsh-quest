@@ -5,6 +5,19 @@
   "private": true,
   "type": "module",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "go.js",
+    "flow.js",
+    "panel.js",
+    "client.js",
+    "cordis.patch.yml",
+    "PLAN-TEMPLATE.md"
+  ],
+  "scripts": {
+    "prepack": "node pack-template.mjs",
+    "postpack": "node pack-template.mjs --clean"
+  },
   "exports": {
     ".": "./index.js",
     "./package.json": "./package.json",
@@ -21,7 +34,55 @@
       ]
     }
   },
+  "engines": {
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0"
+  },
+  "dshGo": {
+    "v": 1,
+    "title": "Quest",
+    "icon": "workflow",
+    "contributes": {
+      "composer.strip": [
+        {
+          "id": "progress",
+          "icon": "workflow",
+          "panel": "overview"
+        }
+      ],
+      "composer.docks": [
+        {
+          "id": "workflow-dock",
+          "title": "Quest · 进度",
+          "icon": "workflow",
+          "collapsible": true,
+          "defaultCollapsed": true
+        }
+      ],
+      "panels": [
+        {
+          "id": "members",
+          "title": "Quest · 多智能体",
+          "placement": ["session.tab", "chat.panel"],
+          "presentation": "sheet"
+        },
+        {
+          "id": "workflow",
+          "title": "Quest · 工作流",
+          "placement": ["session.tab", "chat.panel"],
+          "presentation": "sheet"
+        },
+        {
+          "id": "overview",
+          "title": "Quest",
+          "placement": [
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        }
+      ]
+    }
+  },
   "dependencies": {
-    "@deepseek-ai/dsh-tools": "^0.0.1-rc.1"
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
   }
 }

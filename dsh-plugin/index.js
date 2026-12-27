@@ -1,14 +1,17 @@
-// dsh-quest — quest 任务线的 DSH 侧薄插件（4 工具，HTTP → 本机 quest 服务）
+// dsh-quest — quest 任务线的 DSH 侧薄插件（HTTP → 本机 quest 服务）
 // 设计：QUEST_DESIGN.md §4。所有请求 4 秒超时（8788 无超时挂死的前车之鉴），
 // token 与 quest 服务共享 ~/.dsh/quests/.token。
-import { readFileSync, appendFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, appendFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { card, installGo, summarize } from './go.js';
+import { flowProperties, caption, projection } from './flow.js';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 
-// 模板路径按仓库实际位置推导（2026-09-19：原来是硬编码 C:\Users\... ——开源给别人就指空气了）
-const PLAN_TEMPLATE_PATH = fileURLToPath(new URL('../PLAN-TEMPLATE.md', import.meta.url));
+// The packed plugin must never resolve a template from a sibling package.
+const bundled = new URL('./PLAN-TEMPLATE.md', import.meta.url);
+const PLAN_TEMPLATE_PATH = fileURLToPath(existsSync(bundled) ? bundled : new URL('../PLAN-TEMPLATE.md', import.meta.url));
 
 const name = 'dsh-quest';
 const inject = ['tools'];
@@ -22,16 +25,32 @@ function questConfig(config = {}) {
   return { baseUrl, token };
 }
 
+function submitNode(cfg, route, args, exec, body, timeoutMs) {
+  const single=route==='run';
+  if (Object.keys(args).some(k=>/strict/i.test(k) && !(single && k==='strict_success')) ||
+      (single && args.strict_success!==undefined && typeof args.strict_success!=='boolean')) {
+    return {error:'strict_success 必须是单发布尔参数或计划节点字段，未操作'};
+  }
+  const strict=single ? args.strict_success===true : route==='plan' && /^(?!strict_success:[ \t]*false[ \t]*\r?$)[ \t]*[\w-]*strict[\w-]*[ \t]*[:：=]/im.test(args.markdown);
+  const url='/api/'+(strict?'strict/':'')+route+'?ws='+encodeURIComponent(wsOf(args,exec));
+  return questCall(cfg,url,body,timeoutMs);
+}
+
 async function questCall(cfg, path, init = {}, timeoutMs = 4000) {
+  if (path.startsWith('/api/strict/')) {
+    const ping=await questCall(cfg,'/api/ping');
+    if (ping?.capabilities?.strictSuccess !== true) return {error:'服务不支持 strict_success 或无法确认能力，未写入或派发'};
+  }
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
     const resp = await fetch(`${cfg.baseUrl}${path}`, {
       ...init,
       headers: { 'content-type': 'application/json', 'x-quest-token': cfg.token, ...(init.headers || {}) },
-      signal: ac.signal,
+      signal: init.signal ? AbortSignal.any([ac.signal, init.signal]) : ac.signal,
     });
     const json = await resp.json().catch(() => ({}));
+    if ((resp.status===401||resp.status===403) && init.signal) return {error:'access-denied',accessDenied:true};
     if (!resp.ok) return { error: json.error || (Array.isArray(json.errors) && json.errors.join('、')) || `HTTP ${resp.status}`, ...(json.hint ? { hint: json.hint } : {}), ...(json.dropped ? { dropped: json.dropped } : {}) };
     return json;
   } catch (err) {
@@ -90,10 +109,52 @@ function sessOf(exec) {
 
 function apply(ctx, config = {}) {
   const cfg = () => questConfig(config);
+  const bind = installGo(ctx, (url, signal, session) => {
+    const host=cfg();
+    if (session) {
+      if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(host.baseUrl)) return {error:'local-only'};
+      return questCall(host,url,{signal,redirect:'error',headers:{'x-quest-hub-session':session}},2300);
+    }
+    return questCall(host,url,{signal,redirect:'error'},url.startsWith('/api/workbench/resource?')?21000:url.startsWith('/api/status?')?2300:4000);
+  },
+    config.goWorkbenchUrl || process.env.QUEST_DSH_GO_WORKBENCH_URL);
+
+  ctx.tools.register(defineTool({
+    name: 'quest_verdicts',
+    description: '只读查询本会话的工作流进度、节点依赖、退出码、验收与冻结，使用脱敏编号，不消费未读回执。无工作区时不可用。',
+    parameters: {},
+    output: {
+      schema: { type: 'object', additionalProperties: false, properties: {
+        flow: { type: 'object', additionalProperties: false, properties: flowProperties },
+        notice: { type: 'string' },
+        summary: { type: 'object', additionalProperties: false, properties: {
+          active: { type: 'number' }, waiting: { type: 'number' },
+          errors: { type: 'number' }, result: { type: 'string' },
+        } },
+      } },
+      presentationMeta: card,
+      render: (_, v) => [{ type: 'text', text: v.summary
+        ? '运行 ' + v.summary.active + ' · 等待 ' + v.summary.waiting + ' · 失败 ' + v.summary.errors + ' · ' + v.summary.result
+          + (v.flow?'\n'+caption(v.flow)+'\n'+v.flow.rows.slice(0,6).map(r=>r.detail).join('\n'):v.notice?'\n'+v.notice:'')
+        : v.notice || '当前会话未绑定工作区或 Quest 不可用' }],
+    },
+    execute: async (_, exec) => {
+      let signal,record;
+      const ws = bind(exec, (s,begin)=>{signal=s;record=begin()});
+      if (!ws) return {};
+      const data = await questCall(cfg(), '/api/status?peek=1&ui=1&go=1&projection=flow&ws=' + encodeURIComponent(ws), {redirect:'error',signal});
+      if (signal.aborted) return {};
+      const [flow,notice]=projection(data,ws);
+      if (!record(flow,notice)) return {};
+      const summary = summarize(data, ws);
+      return {...(summary?{summary}:{}),...(flow?{flow:{...flow,rows:flow.rows.slice(0,6)}}:{notice})};
+    },
+  }));
 
   ctx.tools.register(defineTool({
     name: 'quest_plan',
     description: [
+      '可在节点内写 strict_success: true，success: val_loss < 0.1 && result.json，未核实即失败。',
       '写入/替换当前工作区的任务线计划（quest 系统的源头定义，markdown 格式）。',
       `⚠️ 写之前必须先用 read 工具读模板：${PLAN_TEMPLATE_PATH}`,
       '（含五段科研流水标准骨架、handoff 写作指南与红线——handoff 质量决定 worker 总结质量）。',
@@ -114,7 +175,7 @@ function apply(ctx, config = {}) {
         nodes: { type: 'array', items: { type: 'string' } }, errors: { type: 'array', items: { type: 'string' } }, workspace: { type: 'string' }, error: { type: 'string' }, hint: { type: 'string' }, archived: { type: 'string' }, dropped: { type: 'array', items: { type: 'object', additionalProperties: true, properties: { id: { type: 'string' }, status: { type: 'string' } } } } } },
       render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 计划未替换：${v.error}${v.hint ? `\n${v.hint}` : ''}` : `任务线已保存，节点：${(v.nodes || []).join(', ')}${v.warnings?.length ? '\n⚠️ ' + v.warnings.join('\n⚠️ ') : ''}` }],
     },
-    execute: async (args, exec) => questCall(cfg(), `/api/plan?ws=${encodeURIComponent(wsOf(args, exec))}`, {
+    execute: async (args, exec) => submitNode(cfg(),'plan',args,exec,{
       method: 'POST', body: JSON.stringify({ markdown: String(args.markdown || ''), ...(args.force === true ? { force: true } : {}), ...(sessOf(exec) ? { dispatchedBy: sessOf(exec) } : {}) }),
     }, 25000), // Plan preflight can take up to 15 s.
   }));
@@ -130,7 +191,7 @@ function apply(ctx, config = {}) {
       schema: { type: 'object', additionalProperties: false, properties: { ok: { type: 'boolean' }, jobId: { type: 'string' }, nodeId: { type: 'string' }, kind: { type: 'string' }, error: { type: 'string' }, hint: { type: 'string' } } },
       render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 派发请求异常：${v.error}${v.hint ? `\n${v.hint}` : ''}` : `已派发 ${v.jobId}（后台执行中，完成后自动通知）` }],
     },
-    execute: async (args, exec) => questCall(cfg(), `/api/dispatch?ws=${encodeURIComponent(wsOf(args, exec))}`, {
+    execute: async (args, exec) => submitNode(cfg(),'dispatch',args,exec,{
       method: 'POST', body: JSON.stringify({ node: String(args.node || ''), ...(sessOf(exec) ? { dispatchedBy: sessOf(exec) } : {}) }),
     }, 25000),
   }));
@@ -155,6 +216,7 @@ function apply(ctx, config = {}) {
       reason: { type: 'string', description: '为什么跑这条命令（一句话）。夜间自批必填；白天也给上——挂起推送时它就是给 owner 看的审批理由' },
       expect_minutes: { type: 'string', description: '预计时长（分钟，超时=2倍）' },
       handoff: { type: 'string', description: '交接上下文：这个任务做什么、看什么指标、异常特征' },
+      strict_success: { type:'boolean', description:'严格验收，success 用 && 连接指标、文件或带引号的日志标记，未核实即失败' },
       success: { type: 'string', description: '成功判据（白话即可，能机器校验的部分会被判定器强制核对）：引号里的关键词必须出现在日志尾；文件名或通配（out.npz / *.pt）必须落在本次运行窗口内有产出；指标阈值如 val_loss < 1e-3 会用日志里提取到的指标核对。声明了却没满足 → 判 suspect（不是失败），交给你判断' },
       auto_fix: { type: 'string', description: '"true" = 失败后自动修复（默认关）' },
       progress_minutes: { type: 'string', description: '进度推送周期（分钟，缺省关）：服务端定时把日志尾一行摘要推回你的收件箱——**用它替代 Start-Sleep 轮询盯日志**（反模式：锁回合+烧上下文+DSH 重启白等）；连续两周期日志零增长会推停滞警报' },
@@ -166,13 +228,13 @@ function apply(ctx, config = {}) {
       render: (_a, v) => [{ type: 'text', text: v.error ? `⚠️ 未派发：${v.error}${v.hint ? `\n${v.hint}` : ''}` : v.gate === 'pending-confirm' ? `⏳ 命令被门禁挂起（${v.gateId}）：${v.note || '已推送 owner QQ 等确认'}` : `✅ 已后台派发：${v.nodeId}${v.gate === 'night-self-approved' ? '（夜间自批，已留痕）' : ''}
 进度自动写入工作区 progress.md，完成后 QQ 通知` }],
     },
-    execute: async (args, exec) => questCall(cfg(), `/api/run?ws=${encodeURIComponent(wsOf(args, exec))}`, {
+    execute: async (args, exec) => submitNode(cfg(),'run',args,exec,{
       method: 'POST',
       body: JSON.stringify({
         command: String(args.command || ''), cwd: String(args.cwd || wsOf(args, exec)),
         title: String(args.title || args.command || 'quick'), expectMinutes: Number(args.expect_minutes) || 30,
         reason: String(args.reason || ''),
-        handoff: String(args.handoff || ''), success: String(args.success || ''), autoFix: args.auto_fix === 'true' || args.auto_fix === true,
+        handoff: String(args.handoff || ''), strict_success:args.strict_success, success: String(args.success || ''), autoFix: args.auto_fix === 'true' || args.auto_fix === true,
         progressMinutes: Number(args.progress_minutes) || 0,
         shell: args.shell === 'wsl' ? 'wsl' : 'windows',
         ...(sessOf(exec) ? { dispatchedBy: sessOf(exec) } : {}),   // 2026-09-20 补：署名漏传——深扫描一直正常（exec-dump 228/228 找到），但这处 body 从没带上
@@ -508,6 +570,8 @@ function apply(ctx, config = {}) {
         type: 'object', additionalProperties: true,
         properties: {
           questVersion: { type: 'string' },
+          flow: { type: 'object', additionalProperties: false, properties: flowProperties },
+          notice: { type: 'string' },
           updateAvailable: { type: 'object', additionalProperties: true, description: '有新版时非空:{current,latest,notified}' },
           role: { type: 'string', description: 'main=你是主对话；subagent=你是子对话；unknown=身份未传' },
           plan: { type: 'object', additionalProperties: true, properties: { workspace: { type: 'string' }, nodes: { type: 'array', items: { type: 'object', additionalProperties: true, properties: {
@@ -524,6 +588,7 @@ function apply(ctx, config = {}) {
           error: { type: 'string' },
         },
       },
+      presentationMeta: card,
       render: (args, v) => {
         if (v.error) return [{ type: 'text', text: `查询失败：${v.error}` }];
         const upd = v.updateAvailable ? `📦 quest 新版本 v${v.updateAvailable.latest} 可用（当前 v${v.updateAvailable.current}）——转告用户即可，升级由基础设施侧执行。\n` : '';
@@ -562,13 +627,18 @@ function apply(ctx, config = {}) {
       },
     },
     execute: async (args, exec) => {
-      const query = new URLSearchParams({ ws: wsOf(args, exec) });
-      const sid = sessOf(exec);
-      if (sid) query.set('sessionId', sid);
-      const data = await questCall(cfg(), '/api/status?' + query);
-      // An optional object can be omitted, but DSH rejects an explicit null.
+      let signal,begin;
+      const bound = bind(exec, (s,b)=>{signal=s;begin=b}), ws = wsOf(args, exec);
+      const record=bound===ws && begin ? begin() : null;
+      const sid = exec?.agent?.session?.header?.id || sessOf(exec);
+      const data = await questCall(cfg(), `/api/status?go=1&ws=${encodeURIComponent(ws)}${sid ? `&sessionId=${encodeURIComponent(sid)}` : ''}`);
+      // Optional DSH object fields accept absence, not null. Keep the HTTP contract.
       if (data.updateAvailable === null) delete data.updateAvailable;
-      return data;
+      // Preserve the one legacy mailbox read. A superseded binding must not project a card.
+      const summary = bound === ws && !signal.aborted && summarize(data, bound);
+      const [flow,notice]=record && !signal.aborted ? projection(data,ws) : [];
+      if (!record?.(flow,notice) || !summary) return data;
+      return {...data,summary,...(flow?{flow:{...flow,rows:flow.rows.slice(0,6)}}:{notice})};
     },
   }));
 

@@ -150,7 +150,7 @@ export function checkClaims(claims, ctx) {
       const p = path.isAbsolute(a.what) ? a.what : path.resolve(String(ctx.cwd || '.'), a.what);
       try {
         const st = fs.statSync(p);
-        if (st.isFile() && st.mtimeMs > ctx.startMs) { checked.push({ what: a.what, why: `运行窗口内产出（直接路径）` }); continue; }
+        if (st.isFile() && st.mtimeMs > ctx.startMs && st.mtimeMs <= (ctx.endMs ?? Infinity)) { checked.push({ what: a.what, why: `运行窗口内产出（直接路径）` }); continue; }
         failures.push({ what: `产物:${a.what}`, why: `找到 ${a.what} 但不是本次运行窗口内产出的（mtime ${new Date(st.mtimeMs).toISOString()}）` }); continue;
       } catch {
         failures.push({ what: `产物:${a.what}`, why: `未找到 ${a.what}（按 cwd=${ctx.cwd || '(无)'} 解析后不存在）` }); continue;
@@ -173,4 +173,78 @@ export function checkClaims(claims, ctx) {
   }
 
   return { ok: failures.length === 0, failures, checked, unchecked };
+}
+
+// Strict opt-in is a closed subset of success. Never silently discard the
+// unrecognised half of a sentence, infer an OR, or merge two different paths.
+const strictComparison = new RegExp('^' + CMP_RE.source + '$');
+const numericToken = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+function finiteToken(s) {
+  if (!numericToken.test(s)) return;
+  const n = Number(s);
+  if (!Number.isFinite(n) || (n === 0 && /[1-9]/.test(s.split(/[eE]/)[0]))) return;
+  return n;
+}
+
+export function parseStrictClaims(src) {
+  if (typeof src !== 'string' || !src.trim() || src.length > 300 || /[\r\n]/.test(src)) return null;
+  const claims = { keywords: [], artifacts: [], conditions: [], total: 0 };
+  for (const part of src.split(/&&|且|[,，;；]/)) {
+    const atom = part.trim();
+    const match = atom.match(strictComparison);
+    if (match) {
+      const [, metric, op, text] = match;
+      const value = finiteToken(text);
+      if (value === undefined) return null;
+      claims.conditions.push({ metric, op, value });
+    } else {
+      const quoted = atom.match(/^(?:(?:日志尾含|日志含)\s*)?(?:"([^"]+)"|'([^']+)'|“([^”]+)”|‘([^’]+)’|\x60([^\x60]+)\x60)$/);
+      const token = quoted ? quoted.slice(1).find(Boolean).trim() : atom.replace(/^产出\s*/, '');
+      if (!token || (quoted && token.length > 40)) return null;
+      const art = asArtifact(token);
+      if (art && art.what === token && /^(?:[\w.\u4e00-\u9fa5-]+[/\\])*\*?[\w.\u4e00-\u9fa5-]+$/.test(token)
+          && !token.split(/[/\\]/).includes('..') && !(/[/\\]/.test(token) && art.glob.includes('*'))) {
+        claims.artifacts.push(art);
+      } else if (!art && (quoted || (atom === token && /^[A-Z][A-Z0-9]{1,11}(?:_[A-Z0-9]+)+$/.test(token) && token.length <= 60))) {
+        claims.keywords.push({ text:token, what:token });
+      } else return null;
+    }
+    claims.total++;
+  }
+  return claims;
+}
+
+// One bounded pass. Only the last assignment to the exact identifier counts.
+// Keep malformed assignments too: a previous finite sample cannot rescue NaN.
+function strictSamples(text, conditions) {
+  const values = new Map(conditions.map(c => [c.metric.toLowerCase(), undefined]));
+  if (!values.size) return values;
+  // Only consume the key and separator. The apparent value of any label
+  // (e.g. "stage: accuracy=...") may itself contain the next assignment.
+  const assignment = /(?:^|[\s,;|([{])([a-z_][\w.]{0,30})[ \t]*[:=](?=[ \t]*([^\s,;|)\]}]*)(,\d)?)/gi;
+  for (const m of text.matchAll(assignment)) {
+    const key = m[1].toLowerCase();
+    if (!values.has(key)) continue;
+    // A comma inside an unseparated numeric token is ambiguous.
+    values.set(key, m[3] ? undefined : finiteToken(m[2]));
+  }
+  return values;
+}
+
+export function checkStrictSuccess(success, ctx) {
+  const claims = parseStrictClaims(success);
+  const missing = detail => ({ verdict:'suspect', via:'strict-unverified', detail });
+  if (!claims || !Number.isFinite(ctx.startMs)) return missing('严格验收未核实，缺少有效判据或执行窗口');
+  const result = checkClaims({ ...claims, conditions:[] }, ctx);
+  const samples = strictSamples(ctx.tail, claims.conditions);
+  let unknown = result.failures.length, unmet = 0;
+  for (const c of claims.conditions) {
+    const value = samples.get(c.metric.toLowerCase());
+    if (value === undefined) unknown++;
+    else if (!cmp(value, c.op, c.value)) unmet++;
+  }
+  const detail = '严格验收 ' + claims.total + ' 项，未核实 ' + unknown + ' 项，实测不达标 ' + unmet + ' 项';
+  if (unknown) return missing(detail);
+  if (unmet) return { verdict:'suspect', via:'strict-unmet', detail };
+  return { verdict:'ok', via:'success-declared（' + claims.total + ' 项）' };
 }

@@ -85,6 +85,8 @@ For live Codex sessions, workers start read-only. An administrator can enable sc
 
 ## Workbench and Windows tray
 
+**New in 0.15.0** · Open [Multi-agent](docs/AGENT-HUB.md) on the host computer to switch between Codex and DSH, pick a workspace and see its main chat, teams and jobs. To keep a report from running when a metric is missing, enable [strict checks](docs/STRICT-SUCCESS.md) on the preceding step. With `strict_success: true` and `success: val_loss < 0.1`, a clean exit without a value blocks the report. Existing plans keep their current behavior.
+
 Open `/workbench/` on your local Quest service. Switch workspaces, follow running tasks, inspect logs and open dependencies to see why a node is blocked. Verification and receipt history distinguish retries. Task summaries and Python metrics are optional. The original dashboard remains available.
 
 On Windows 11, click the tray icon to check progress, switch workspaces or see what needs attention. The optional portable app uses a local signed handshake. Startup is off by default. The executable is unsigned.

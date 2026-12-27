@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## v0.15.0（2026-12-27）
+
+- [Strict checks](docs/STRICT-SUCCESS.md) are opt-in for plans and single jobs. A missing or invalid metric blocks dependent success steps. Quest distinguishes missing evidence from a measured failure. Existing jobs retain their previous behavior by default.
+- The [local multi-agent workbench](docs/AGENT-HUB.md) groups Codex and DSH activity by workspace. It shows registered main chats even before their first plan, separates one-off workers from members and keeps group details behind the workspace key.
+- [严格验收](docs/STRICT-SUCCESS.md)可按节点或单次任务开启。即使退出码为 0，缺少本次执行的必需证据或指标不达标时，依赖成功的下游步骤也会被冻结。旧计划默认不变。
+- [多智能体工作台](docs/AGENT-HUB.md)可在本机按 Codex、DSH 和工作区查看主对话、常驻成员、一次性工人与任务。已登记的 Codex 工作区尚无计划时也会显示。工作组详情仍需对应管理密钥。
+- Update the service and bundled MCP bridge together. Verify `strictSuccess: true` before enabling strict checks. / 服务与内置 MCP 桥需同步升级。独立手机查看插件沿用自己的版本，手机端只读。
+
 ## v0.14.3（2026-12-26）
 
 - [Export a Quest receipt to DSH Super Kanban](docs/SUPER-KANBAN.md) with `kanban-export`. The opt-in CLI writes one local snapshot and never dispatches or accepts tasks. Try the synthetic retry example with `npx -y dsh-quest-service@0.14.3 kanban-export --demo`.

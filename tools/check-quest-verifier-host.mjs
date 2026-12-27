@@ -176,11 +176,15 @@ async function exercise() {
   }
 }
 await exercise();
-// Load unchanged full plugin with this CLI's installed tools dependency. No Quest calls.
+// Mirror the full plugin's pack list, including the template staged by prepack.
 const legacy=path.join(mods,'dsh-quest');
 fs.mkdirSync(legacy);
-for (const file of ['package.json','cordis.patch.yml','index.js','client.js'])
-  fs.copyFileSync(path.join(root,'dsh-plugin',file),path.join(legacy,file));
+const full=path.join(root,'dsh-plugin');
+for (const file of ['package.json',...read(path.join(full,'package.json')).files]) {
+  assert.match(file,/^[\w.-]+$/);
+  const dir=file==='PLAN-TEMPLATE.md'?root:full;
+  fs.copyFileSync(path.join(dir,file),path.join(legacy,file));
+}
 fs.mkdirSync(path.join(legacy,'node_modules/@deepseek-ai'),{recursive:true});
 const link=path.join(legacy,'node_modules/@deepseek-ai/dsh-tools');
 fs.symlinkSync(path.join(path.dirname(cli),'../node_modules/@deepseek-ai/dsh-tools'),link,'junction');

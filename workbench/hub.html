@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Quest · 多智能体工作台</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./hub.css">
+  <script type="module" src="./hub.js"></script>
+</head>
+<body>
+<div class="top">
+  <a class="wordmark" href="./" aria-label="返回 Quest 工作台">
+    <svg viewBox="0 0 36 36" width="31" fill="none"><path stroke="#37dac1" stroke-width="4" d="M30 16a13 13 0 1 0-14 14"/><path stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" d="m11 17 5 5L30 7M22 24l8 8"/></svg>
+    Quest</a><a href="./" class="home">工作台</a><span class="slash">/</span>多智能体
+  <div class="spacer"></div>
+  <span id="health" role="status">连接中</span>
+  <button id="refresh" title="刷新数据" aria-label="刷新数据"></button>
+  <button id="theme" title="切换主题" aria-label="切换主题"></button>
+</div>
+<div id="hub" data-step="0">
+  <section class="rail">
+    <div class="railhead"><strong>运行环境</strong><small>只读</small></div>
+    <div id="envs"></div>
+    <div class="note"><b>可见范围</b>Codex 登记后即可查看。DSH 需匹配计划目录。无在线证据时显示未知。<br>不读取对话正文。</div>
+  </section>
+  <section class="spaces">
+    <button class="back" data-up="0">‹　运行环境</button>
+    <div class="heading"><b id="envName">Codex</b><small id="spaceCount"></small></div>
+    <div class="query"><input id="searchSpace" type="search" autocomplete="off" placeholder="查找工作区" aria-label="查找工作区"></div>
+    <div id="spaceList"></div>
+  </section>
+  <section class="detail">
+    <button class="back" data-up="1">‹　工作区</button>
+    <div id="title"></div>
+    <div id="toolsHub">
+      <div id="filters"></div>
+      <select aria-label="具体状态" id="statusList">
+        <option value="">具体状态</option>
+        <option value="running">运行中</option><option value="online">在线执行</option>
+        <option value="human">待人处理</option><option value="queued">等待中</option>
+        <option value="failed">失败</option><option value="blocked">冻结</option>
+        <option value="closed">已收线</option><option value="expired">过期</option>
+      </select>
+      <button id="access" hidden></button>
+    </div>
+    <div id="body"></div>
+  </section>
+</div>
+<dialog id="unlock">
+  <form id="keyForm" autocomplete="off">
+    <h2>查看工作组</h2>
+    <p>仅使用当前工作区已有的控制台密钥。切换工作区、离开页面或锁定后清除。</p>
+    <input type="password" autocomplete="off" placeholder="工作区控制台密钥" aria-label="工作区控制台密钥" required maxlength="120">
+    <div><button type="button" id="cancel">取消</button><button type="submit">查看分组</button></div>
+  </form>
+</dialog>
+</body></html>

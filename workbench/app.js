@@ -625,7 +625,7 @@ function render() {
           : '') + `<button class="${view === v ? 'on' : ''}" data-view="${v}">${ic(k)}${name}</button>`,
     )
     .join('');
-  set($('nav'), nav);
+  set($('nav'), nav + (demo ? '' : `<button data-act="hub">${ic('agent')}多智能体</button>`));
   set(
     $('#sideFoot'),
     `<button data-view="settings">${ic('settings')}工作台设置</button><button data-act="${demo ? 'restart' : 'legacy'}">${ic(demo ? 'refresh' : 'link')}${demo ? '重置演示' : '完整控制台'}</button><small>Quest　v${esc(data.service || '—')}</small>`,
@@ -935,6 +935,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   const d = b.dataset;
+  if (!demo && d.act === 'hub') return location.assign('./hub.html');
   if (d.view) return navigate(d.view);
   if (d.filter) return navigate('tasks', d.filter);
   if (d.id) return inspect(d.id);

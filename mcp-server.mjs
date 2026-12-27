@@ -142,9 +142,14 @@ async function q(method, pathname, body, timeoutMs = 60000, signal) {
       ? { error: true, message: `quest 服务没在运行（${BASE}），自动拉起也没成功——可查 ${path.join(QUEST_HOME, 'service-autostart.log')}` }
       : { error: true, message: `quest 服务正忙（${BASE} 端口有人应答，但 ${BUSY_WAIT_MS / 1000} 秒内没回话），稍后重试` };
   }
-  if (body?.requestId !== undefined || body?.jobId || body?.codexReceipt) {
+  const strict = body?.strict_success === true || (pathname.startsWith('/api/plan?') && /^(?!strict_success:[ \t]*false[ \t]*\r?$)[ \t]*[\w-]*strict[\w-]*[ \t]*[:：=]/im.test(body.markdown));
+  if (strict || body?.requestId !== undefined || body?.jobId || body?.codexReceipt) {
     const info = await q('GET', '/api/ping');
     if (info.error) return info;
+    if (strict) {
+      if (info.capabilities?.strictSuccess !== true) return {error:'服务不支持 strict_success，未写入或派发'};
+      pathname=pathname.replace('/api/','/api/strict/');
+    }
     if (pathname.startsWith('/api/spawn/codex?') && (body.sandbox === 'scoped-write' || body.writePaths !== undefined) &&
         !info.capabilities?.codexScopedWrite) return {error:'服务未启用按任务授权写入，未派单'};
     if (pathname.startsWith('/api/spawn/codex?') && body.verification !== undefined &&
@@ -190,8 +195,11 @@ function pkgVersion() {
 const BRIDGE_VERSION = pkgVersion();
 const caller = new AsyncLocalStorage();
 function questTool(name, description, schema, callback) {
-  server.tool(name, description, schema, (args, extra) =>
-    caller.run(isCodex() ? requestThread(extra) || 'unbound' : null, () => callback(args, extra)));
+  const handle=(args,extra)=>caller.run(isCodex() ? requestThread(extra) || 'unbound' : null, () => callback(args, extra));
+  // Zod's default key stripping could turn a misspelled strict opt-in into a real run.
+  if (['quest_plan','quest_run','quest_specify','quest_dispatch'].includes(name)) {
+    server.registerTool(name,{description,inputSchema:z.object(schema).strict()},handle);
+  } else server.tool(name,description,schema,handle);
 }
 const server = new McpServer({ name: 'quest', version: BRIDGE_VERSION });
 
@@ -263,7 +271,7 @@ questTool(
     return ok({
       bridgeVersion: BRIDGE_VERSION, serviceVersion: r.questVersion,
       client: isCodex() ? 'codex' : server.server.getClientVersion()?.name,
-      capabilities: r.capabilities || {}, legacy: !r.capabilities,
+      strictSuccess: r.capabilities?.strictSuccess === true, capabilities: r.capabilities || {}, legacy: !r.capabilities,
       defaultBy: defaultBy(extra), receipt: isCodex() ? 'pull' : 'client-dependent',
       threadBound: !!requestThread(extra),
       codexWake: requestThread(extra) && r.capabilities?.codexReceipts ? 'opt-in-best-effort' : false, spawnTarget: isCodex() ? (workerAvailable ? 'codex' : null) : 'dsh',
@@ -290,7 +298,7 @@ questTool(
 questTool(
   'quest_plan',
   '写入任务线 plan.md（多节点流水线：依赖链 after、条件分支 when、自动修复 auto_fix、盯梢 watch_rules、WSL 车道 shell、冻结策略 freeze_on）。Codex 可按目标精简，无固定阶段。独立新一轮用新 ID，整体替换并存档旧版，保留未完成工作及所需依赖。支持 codexCompletedArchive 时移出 completed 无需审批。运行中不能移出，其他非 completed 遇 409 先核对，确认放弃再按权限带 force:true 提交，不盲重试。写完查状态，按授权派发尚未启动的就绪链头，完成后核验产物。★节点格式（解析器只认这个，散文式 Markdown 会解析出 0 个节点）：每个节点以字面行 ---node: 节点id--- 开头，字段用行首裸 key（不要列表符号/反引号）：command: 完整命令行｜cwd: 工作目录｜success: 判据关键词(纯ASCII)｜expect_minutes: 估时｜after: 上游节点id逗号分隔｜auto_fix: true｜handoff: | 后跟缩进交接(角色/验证什么/指标/产物在哪/坑)。★意图节点：代码没写好时可不写 command，改写 intent: <要做什么一句话>——节点成 draft 状态上画布，派子对话按 handoff 施工后 quest_specify 回填命令即可派发（别因为"代码还没写"就绕开 plan 用 run/quick）。★when 条件分支语法（引用格式必须精确，写错会静默跳过下游）：when: 上游id.verdict == ok（或 != / 其它 verdict 值），或 when: 上游id.metrics.指标键 < 0.05（==/!=/<=/>=/</>，指标须是日志里会被提取的数值如 loss_last）——上游不满足条件时本节点自动 skip（适合过夜链"A 失败自动兜底 B"）。多节点 = 多个 ---node:--- 块。完整模板见 dsh-plugins/quest/PLAN-TEMPLATE.md',
-  { receipt: receiptMode, markdown: z.string().describe('完整的 plan.md 内容（含 ---node: id--- 标记块）'), ws: z.string().optional().describe('工作区绝对路径'), force: z.boolean().optional().describe('确认丢弃旧计划中未完成的节点（默认 false）') },
+  { receipt: receiptMode, markdown: z.string().describe('完整的 plan.md 内容（含 ---node: id--- 标记块）。可在节点内写 strict_success: true，success: val_loss < 0.1 && result.json，未核实即失败'), ws: z.string().optional().describe('工作区绝对路径'), force: z.boolean().optional().describe('确认丢弃旧计划中未完成的节点（默认 false）') },
   async ({ markdown, ws, force, receipt }, extra) => {
     const owner = route(extra, undefined, receipt);
     if (owner.error) return fail(owner);
@@ -388,6 +396,7 @@ questTool(
     reason: z.string().optional().describe('为什么跑这条命令（门禁挂起时作为审批理由）'),
     expect_minutes: z.number().optional().describe('预计时长（分钟）'),
     handoff: z.string().optional().describe('交接上下文：做什么、看什么指标、异常特征'),
+    strict_success: z.boolean().optional().describe('严格验收。success 用 && 连接指标阈值、文件、引号日志标记。任何一项未核实即失败，需服务支持 strictSuccess'),
     success: z.string().optional().describe('成功判据（白话即可）：引号关键词 / 文件名通配 / 指标阈值，会被判定器强制核对'),
     auto_fix: z.boolean().optional().describe('失败后是否自动修复'),
     shell: z.enum(['windows', 'wsl']).optional().describe('在 Windows 还是 WSL 里执行'),
@@ -400,7 +409,7 @@ questTool(
     if (owner.error) return fail(owner);
     const r = await q('POST', `/api/run?ws=${encodeURIComponent(a.ws || a.cwd)}`, {
       command: a.command, cwd: a.cwd, title: a.title, reason: a.reason,
-      expectMinutes: a.expect_minutes, handoff: a.handoff, success: a.success, autoFix: a.auto_fix, shell: a.shell,
+      expectMinutes: a.expect_minutes, handoff: a.handoff, success: a.success, strict_success:a.strict_success, autoFix: a.auto_fix, shell: a.shell,
       requestId: a.requestId, ...owner,
     });
     return r.error ? fail(r) : ok(r);

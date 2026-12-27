@@ -1,0 +1,26 @@
+{
+  "name": "dsh-go-quest",
+  "version": "0.1.0",
+  "title": {
+    "en": "Quest",
+    "zh": "Quest"
+  },
+  "summary": {
+    "en": "Track background jobs, check acceptance results and see why downstream steps froze, even when a program exited successfully. Read-only. Requires Quest on the DSH host.",
+    "zh": "查看后台任务进度、验收结果和下游冻结原因，识别退出码为 0 却没交付文件的任务。只读，需在 DSH 主机上运行 Quest 服务。"
+  },
+  "category": "productivity",
+  "tags": [
+    "remote",
+    "dev"
+  ],
+  "keywords": [
+    "Quest",
+    "workflow",
+    "verification",
+    "任务",
+    "验收",
+    "冻结"
+  ],
+  "homepage": "https://github.com/Amano-Tooko/dsh-quest"
+}

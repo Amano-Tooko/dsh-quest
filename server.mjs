@@ -24,7 +24,7 @@ import { buildTechRadar } from './lib/tech-radar.mjs';
 import { completeText, workerViaBackend, fixerViaBackend, describeBackends } from './backends.mjs';
 import { sendText, sendImage, notifyKind, isRetryable } from './notify.mjs';
 import { offerResume, markResumed } from './resume.mjs';
-import { parseSuccessClaims, checkClaims } from './success.mjs';
+import { parseSuccessClaims, checkClaims, parseStrictClaims, checkStrictSuccess } from './success.mjs';
 
 const QUEST_HOME = path.join(os.homedir(), '.dsh', 'quests');
 
@@ -113,12 +113,19 @@ function parsePlan(markdown) {
   const lines = String(markdown || '').split(/\r?\n/);
   let cur = null;
   let handoffMode = false;
+  const successSeen = new Set(), duplicateSuccess = new Set();
+  const strictError = message => errors.push('strict_success: ' + message);
   for (const line of lines) {
     const m = line.match(/^---node:\s*(\S+)---\s*$/);
     if (m) {
       if (cur) nodes.push(cur);
       cur = { id: m[1], command: '', cwd: '', expectMinutes: 30, timeoutSeconds: 0, success: '', quiet: false, needsExecution: false, handoff: '', after: [], manual: false, autoFix: false, fixBudget: 2, when: '', watchLog: '', watchIntervalMinutes: 10, watchRules: [], maxLogMB: 0, pushImages: 2, shell: '', resumeOnBoot: undefined, freezeOn: '', intent: '', draft: false };
       handoffMode = false;
+      continue;
+    }
+    // A misspelled or misplaced opt-in must never become a legacy run.
+    if (/^\s*[\w-]*strict[\w-]*\s*[:：=]/i.test(line) && (!cur || !/^strict_success:/.test(line))) {
+      strictError('请在节点内顶格写 strict_success: true 或 false');
       continue;
     }
     if (!cur) {
@@ -130,7 +137,7 @@ function parsePlan(markdown) {
       continue;
     }
     if (handoffMode) {
-      if (/^[a-zA-Z_]+:\s/.test(line)) handoffMode = false;
+      if (/^[a-zA-Z_]+:\s/.test(line) || /^strict_success:/.test(line)) handoffMode = false;
       else { cur.handoff += line + '\n'; continue; }
     }
     const kv = line.match(/^([a-zA-Z_]+):\s*(.*)$/);
@@ -142,7 +149,13 @@ function parsePlan(markdown) {
       case 'cwd': cur.cwd = v.trim(); break;
       case 'expect_minutes': cur.expectMinutes = Number(v) || 30; break;
       case 'timeout_seconds': cur.timeoutSeconds = Number(v) || 0; break;
-      case 'success': cur.success = v.trim(); break;
+      case 'success':
+        if (successSeen.has(cur)) duplicateSuccess.add(cur);
+        successSeen.add(cur);
+        cur.success = v.trim(); break;
+      case 'strict_success':
+        if (cur.strictSuccess !== undefined || !/^(true|false)$/.test(v.trim())) strictError(cur.id + ' 开关重复或非布尔值');
+        cur.strictSuccess = v.trim() === 'true'; break;
       case 'quiet': cur.quiet = v.trim() === 'true'; break;
       case 'needs_execution': cur.needsExecution = v.trim() === 'true'; break;
       case 'after': cur.after = v.split(',').map((x) => x.trim()).filter(Boolean); break;
@@ -190,8 +203,11 @@ function parsePlan(markdown) {
     if (!n.command && n.intent) n.draft = true;
     else if (!n.command) errors.push(`节点 ${n.id} 缺 command（或改写 intent: <要做什么> 作为意图节点，待施工方 quest_specify 回填）`);
     if (!n.cwd) n.cwd = meta.workspace || '';
+    if (n.strictSuccess && (duplicateSuccess.has(n) || !parseStrictClaims(n.success))) {
+      strictError(n.id + ' 需唯一可核实的 success，限 300 字符，用 && 连接指标、文件或带引号的日志标记');
+    }
   }
-  return { meta, nodes, errors };
+  return { meta, nodes, errors, strictError:errors.find(e=>e.startsWith('strict_success:')) };
 }
 
 /**
@@ -225,7 +241,7 @@ function archivePlanIfNeeded(wsKey, required = false) {
 
 /** 状态推导：从 ledger 事件流重建各节点当前状态。 */
 function buildState(wsKey, view) {
-  const dir = dirOf(wsKey);
+  const dir = view ? path.join(HOMEOverride,wsKey) : dirOf(wsKey);
   const state = { nodes: {}, updated: new Date().toISOString() };
   try { state.plan = view ? view.plan : fs.readFileSync(path.join(dir, 'plan.md'), 'utf8'); } catch { state.plan = null; }
   try {
@@ -293,7 +309,8 @@ function buildState(wsKey, view) {
       if (e.t === 'node.rejudged') n.rejudgedAt = e.at;
       if (e.t === 'node.dispatched' || (e.t === 'node.preflight-failed' && n.status !== 'running')) {
         for (const field of ['exitCode', 'runSeconds', 'judgeDetail', 'verdict', 'via', 'detail', 'summary',
-          'review', 'codexWorker', 'endedAt', 'completedAt', 'rejudgedAt', 'metrics', 'file', 'watchKilled', 'watchWarns', 'softPass']) delete n[field];
+          'review', 'codexWorker', 'endedAt', 'completedAt', 'rejudgedAt', 'metrics', 'file', 'watchKilled', 'watchWarns', 'softPass', 'strictRun', 'exitAt']) delete n[field];
+        if (e.strictRun) Object.defineProperty(n,'strictRun',{value:e.strictRun,configurable:true});
         if (e.codexWorker) n.codexWorker = { title: e.title, sandbox: e.sandbox, role: e.role || 'worker',
           ...(e.writePaths ? {writePaths:e.writePaths} : {}) };
         Object.assign(n, { status: 'running', jobId: e.jobId, pid: e.pid, logTs: e.logTs, startedAt: e.at,
@@ -307,7 +324,7 @@ function buildState(wsKey, view) {
       if (e.t === 'fix.reported') { n.lastFix = e.changes; n.fixing = false; }
       if (e.t === 'fix.stopped') { n.fixing = false; n.fixStopped = e.reason; }
       if (e.t === 'node.preflight-failed') { n.endedAt = e.at; n.status = 'failed'; n.verdict = 'preflight-failed'; n.detail = e.error; }
-      if (e.t === 'node.exited') { n.exitCode = e.code; n.runSeconds = e.runSec; }
+      if (e.t === 'node.exited') { n.exitCode = e.code; n.runSeconds = e.runSec; if (n.strictRun) n.exitAt = e.at; }
       if (e.t === 'node.judged') { n.verdict = e.verdict; n.via = e.via; n.file = e.file || null; if (e.detail) n.judgeDetail = e.detail; }
       if (e.t === 'worker.reported') { n.summary = e.summary; }
       if (e.t === 'node.completed') { n.status = 'completed'; n.completedAt = e.at; }
@@ -397,7 +414,9 @@ function appendEvent(wsKey, e) {
   e.at = new Date().toISOString();
   fs.appendFileSync(path.join(dir, 'ledger.jsonl'), JSON.stringify(e) + '\n');
   try { receipts.observe(wsKey, e); } catch (err) { log("Codex receipt:", err.message); }
-  events.push({ ...e, wsKey });
+  // Keep strict replay metadata out of the event stream.
+  const {strictRun, ...event}=e;
+  events.push({ ...event, wsKey });
   if(events.length>1000)events.splice(0,100);
   wakeEventWaiters();
   if (nodeWaiters.size && e.node && (e.t === 'node.preflight-failed' || e.t === 'node.frozen' ||
@@ -419,8 +438,8 @@ function appendEvent(wsKey, e) {
  * 返回行字符串数组的副本（消费方保留各自的 parse/遍历逻辑，语义零改动）。
  */
 const ledgerLinesCache = new Map(); // wsKey -> { size, lines: [string] }
-function readLedgerLines(wsKey) {
-  const p = path.join(dirOf(wsKey), 'ledger.jsonl');
+function readLedgerLines(wsKey, readOnly=false) {
+  const p = path.join(readOnly ? path.join(HOMEOverride,wsKey) : dirOf(wsKey), 'ledger.jsonl');
   let st; try { st = fs.statSync(p); } catch { return []; }
   let c = ledgerLinesCache.get(wsKey);
   if (!c || st.size < c.size || c.ino!==st.ino || (st.size===c.size && c.mtime!==st.mtimeMs)) {
@@ -462,8 +481,8 @@ function readLedgerLines(wsKey) {
  * 返回数组副本，调用方随便 filter/slice，但不要改事件对象本身。
  */
 const ledgerEventsCache = new Map(); // wsKey -> { size, first, last, events: [object|null] }
-function readLedgerEvents(wsKey) {
-  const lines = readLedgerLines(wsKey);
+function readLedgerEvents(wsKey, readOnly=false) {
+  const lines = readLedgerLines(wsKey,readOnly);
   const size = ledgerLinesCache.get(wsKey)?.size ?? -1;
   let c = ledgerEventsCache.get(wsKey);
   const n = c ? c.events.length : 0;
@@ -589,7 +608,7 @@ function readTail(file, bytes = 4096) {
  *  完成证据常出现在几十上百行构建/上传输出之前，tail-only 会把正常任务判 suspect
  *  （setup-test-build：Ran 36 tests OK 被后面 ~240 行 python -m build 输出挤出窗口）。
  *  读最多 maxBytes 的全文；超过时保留头 25% + 尾 75%（尾部通常更相关）并在中间注明截断。 */
-function readLogEvidence(file, maxBytes = 8 * 1024 * 1024) {
+function readLogEvidence(file, maxBytes = 8 * 1024 * 1024, strict = false) {
   try {
     const size = fs.statSync(file).size;
     const fh = fs.openSync(file, 'r');
@@ -598,6 +617,13 @@ function readLogEvidence(file, maxBytes = 8 * 1024 * 1024) {
         const buf = Buffer.alloc(size);
         fs.readSync(fh, buf, 0, size, 0);
         return decodeLogBuf(buf);
+      }
+      if (strict) {
+        // Never join partial numeric tokens or use a stale value before a gap.
+        const tail=Buffer.alloc(maxBytes);
+        if (fs.readSync(fh,tail,0,maxBytes,size-maxBytes)!==maxBytes) return '';
+        const nl=tail.indexOf(10);
+        return nl<0 ? '' : decodeLogBuf(tail.subarray(nl+1));
       }
       const headLen = Math.floor(maxBytes * 0.25);
       const tailLen = maxBytes - headLen;
@@ -642,6 +668,7 @@ function recoverExitCode(logFile) {
 
 function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = null) {
   // 超时由外层标记，这里只判退出路径
+  if (node.strictSuccess && exitCode == null) return {verdict:'suspect',via:'strict-unverified',detail:'严格验收未核实，缺少本次退出码'};
   if (exitCode !== 0) {
     if (runSec < 60) return { verdict: 'startup-failed', via: 'fast-exit' };
     return { verdict: 'crashed', via: 'nonzero-exit' };
@@ -693,7 +720,7 @@ function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = 
   const tailLc = (logFile ? readTail(logFile, 4096) : '').toLowerCase();
   // 2026-12-18：判据用全文证据（最多 8MB，头 25% + 尾 75%），不再只看尾部 4KB；
   // 读不到时退回 tailLc。展示/摘要仍用 readTail 的尾部。
-  const hayLc = (logFile ? readLogEvidence(logFile) : '').toLowerCase() || tailLc;
+  const hayLc = (logFile ? readLogEvidence(logFile, undefined, node.strictSuccess) : '').toLowerCase() || (node.strictSuccess ? '' : tailLc);
 
   // ⓪ 设计内中止（2026-10-08 三件套之二）：脚本自检主动早退（stdout 打 *_ABORTED / *_GEOM_BAD /
   // FAILFAST: 标记行——手册既有惯例 S23_ABORTED/V5_GEOM_BAD/SIMLIB_GEOM_BAD）是设计内行为。
@@ -701,12 +728,17 @@ function judge(node, exitCode, runSec, logFile, startedAtMs = null, endedAtMs = 
   // success-claim-failed 污染 suspect 信号（用户 2026-10-07 反馈"自检主动中止被判 suspect"）。
   {
     const mAb = hayLc.match(/(?:^|\n)[ \t]*(?:failfast[ \t]*[:\uff1a]|[a-z][a-z0-9_]*_(?:aborted|geom_bad))(?=[ \t]*[:\uff1a \r\n]|$)[^\n]*/);
-    if (mAb) return { verdict: 'aborted', via: 'fail-fast', detail: mAb[0].trim().slice(0, 140) };
+    if (mAb) return { verdict: 'aborted', via: 'fail-fast', detail: node.strictSuccess ? '执行程序主动终止' : mAb[0].trim().slice(0, 140) };
   }
 
   // ① 节点自己声明的成功判据优先（plan 的 success: 字段）——AI 写下的硬约定压过通用关键词表。
   //    声明了判据却没满足 → suspect（不是 failed）：可能只是没达到预期，交给人/AI 判。
   //    解析不出任何可校验条件（纯白话）时 total=0，自动退回下面的通用路径，零回归。
+  if (node.strictSuccess) {
+    const end = endedAtMs ?? Date.now();
+    return checkStrictSuccess(node.success, { tail:hayLc, startMs:startedAtMs, endMs:end,
+      cwd:dirs[0], artifacts:artifacts.filter(f => f.mtimeMs <= end) });
+  }
   const claims = parseSuccessClaims(node.success);
   if (claims.total > 0) {
     const r = checkClaims(claims, { tail: hayLc, artifacts: artifacts.filter((f) => f.mtimeMs <= endMs), metrics: logFile ? extractMetrics(logFile) : {}, startMs, cwd: node.cwd || '' });
@@ -1179,7 +1211,35 @@ function workerSessionsOf(wsKey) {
   return out;
 }
 
-function dispatchJob(wsKey, node, body = {}) {
+// Only a branch explicitly conditioned on THIS failed verdict can run.
+// A tolerant freeze policy or an unrelated metric is not a failure handler.
+function handlesFailure(node, id, state) {
+  const m = String(node.when || '').match(/^([\w.-]+)\.verdict\s*(==|!=)\s*['"]?([\w-]+)['"]?$/);
+  return m && m[1]===id && (m[2]==='==' ? m[3]!=='ok' : m[3]==='ok') && evalWhen(node.when,state);
+}
+function strictBlock(node, plan, state) {
+  if (plan.strictError) return plan.strictError;
+  if (!node.after?.length) return;
+  if (!plan.nodes.some(n=>n.strictSuccess || state.nodes[n.id]?.strictRun)) return;
+  const byId = new Map(plan.nodes.map(n=>[n.id,n]));
+  const todo=[node], seen=new Set();
+  while (todo.length) {
+    const target=todo.pop();
+    if (seen.has(target.id)) continue;
+    seen.add(target.id);
+    for (const id of target.after || []) {
+      const run=state.nodes[id], parent=byId.get(id);
+      if (parent?.strictSuccess || run?.strictRun) {
+        if (run?.status==='completed' && run.verdict==='ok' && run.strictRun &&
+            (!parent?.strictSuccess || parent.success===run.strictRun.success)) continue;
+        if (['failed','timeout','cancelled'].includes(run?.status) && handlesFailure(target,id,state)) continue;
+        return '严格验收未通过，不能派发依赖节点';
+      }
+      if (parent && run?.status!=='completed') todo.push(parent);
+    }
+  }
+}
+function dispatchJob(wsKey, node, body = {}, checkStrict = true) {
   // Fixer retries and checkpoint recovery reuse the original execution owner.
   if (!body.explicit && !body.dispatchedBy && !body.quick && !body.automatic) {
     const previous = buildState(wsKey).nodes[node.id];
@@ -1202,6 +1262,15 @@ function dispatchJob(wsKey, node, body = {}) {
     }
     // 预检
     const pf = await preflight(node);
+    // Recheck after asynchronous preflight. Legacy plans need no extra replay.
+    if (checkStrict && !body.quick && node.after?.length) {
+      const current=buildState(wsKey);
+      const blocked=strictBlock(node,parsePlan(current.plan),current);
+      if (blocked) {
+        releaseScriptLock(wsKey,node.id);
+        return resolve({ok:false,error:blocked});
+      }
+    }
     if (pf) {
       releaseScriptLock(wsKey, node.id);
       appendEvent(wsKey, { t: 'node.preflight-failed', node: node.id, requestId: body.requestId, ...receiptRoute(body), quiet: node.quiet, error: pf.error });
@@ -1279,7 +1348,9 @@ function dispatchJob(wsKey, node, body = {}) {
       const ckW = findLatestCheckpoint(node.cwd || '.');
       child = spawn('cmd.exe', ['/c', node.command], { cwd: node.cwd || undefined, windowsHide: true, stdio: ['ignore', job.outFd, job.outFd], env: ckW ? { ...process.env, QUEST_RESUME_FROM: ckW.file } : process.env });
     }
-    appendEvent(wsKey, { t: 'node.dispatched', node: node.id, jobId, requestId: body.requestId, pid: child.pid, logTs, ...receiptRoute(body), quiet: node.quiet, explicit: body.explicit || undefined });   // 派发者会话（失败上报点名回它）
+    appendEvent(wsKey, { t: 'node.dispatched', node: node.id, jobId, requestId: body.requestId, pid: child.pid, logTs,
+      ...(node.strictSuccess ? { strictRun:{ success:node.success, cwd:node.cwd, shell:node.shell, startedAt } } : {}),
+      ...receiptRoute(body), quiet: node.quiet, explicit: body.explicit || undefined });   // 派发者会话（失败上报点名回它）
     // P4 进程树：同步 run 实例
     try {
       const runId = body?.runId || findRunId(wsKey, node.id);
@@ -1446,9 +1517,10 @@ async function handleNodeExit(wsKey, node, ctx) {
     // 认领的作业拿不到 waitpid 的退出码——但 WSL 包装器把真实码写进了日志（EXIT_CODE:<n>）。
     // 先试着恢复：拿得到就用它，别一律标"退出码未知"（那行字会让人以为判定不可信）。
     let codeEff = code;
-    if (codeEff == null && logFile) { try { const rc = recoverExitCode(logFile); if (rc != null) codeEff = rc; } catch {} }
+    if (codeEff == null && logFile && (!node.strictSuccess || node.shell==='wsl')) { try { const rc = recoverExitCode(logFile); if (rc != null) codeEff = rc; } catch {} }
     let j;
-    try { j = judge(node, codeEff == null ? 0 : codeEff, runSec, logFile); }
+    try { j = node.strictSuccess ? judge(node, codeEff, runSec, logFile, startedAt, Date.now())
+      : judge(node, codeEff == null ? 0 : codeEff, runSec, logFile); }
     catch (e) { j = { verdict: 'suspect', via: 'judge-error', detail: String(e && e.message || e).slice(0, 200) }; log('判定器异常:', e && e.message); }
     // 宽限复核（2026-10-01 误报根修）：fire-and-forget 脚本把真活甩后台、自己秒退——
     // 判定器在退出瞬间查产物必然扑空（实测：TikZ 重编脚本 1s 退出，PNG 还在后台编译，
@@ -1468,7 +1540,7 @@ async function handleNodeExit(wsKey, node, ctx) {
         } catch {}
       }
     }
-    if (codeEff == null) j.via = `${j.via}（退出码未知：quest 重启后再认领，日志里也没写 EXIT_CODE）`;
+    if (codeEff == null && !node.strictSuccess) j.via = `${j.via}（退出码未知：quest 重启后再认领，日志里也没写 EXIT_CODE）`;
     appendEvent(wsKey, { t: 'node.judged', node: node.id, jobId:job.jobId, verdict: j.verdict, via: j.via, file: j.file || undefined, ...(j.detail ? { detail: j.detail } : {}) });
     finishNode(wsKey, node, { ...j, logFile, jobId:job.jobId }, codeEff, runSec, startedAt);
   }
@@ -2082,7 +2154,8 @@ async function finishNode(wsKey, node, j, _code, runSec, startedAt = Date.now() 
   }
   const ok = j.verdict === 'ok';
   releaseScriptLock(wsKey, node.id);   // 2026-10-08 三件套之三：任何终态都释放同脚本锁
-  try { appendEvent(wsKey, { t: ok ? 'node.completed' : 'node.failed', node: node.id, jobId:j.jobId, verdict: j.verdict }); } catch (e) { log('落账本失败:', e?.message); }
+  try { appendEvent(wsKey, { t: ok ? 'node.completed' : 'node.failed', node: node.id, jobId:j.jobId, verdict: j.verdict,
+    ...(node.strictSuccess && ['strict-unverified','strict-unmet'].includes(j.via) ? {acceptance:j.via} : {}) }); } catch (e) { log('落账本失败:', e?.message); }
   // 实验登记簿（2026-09-29 #1/#2）：终态自动落一条骨架（含环境指纹），假设/指标/结论
   // 由 agent 用 quest_exp_log 补记。fire-and-forget + 全容错——登记失败不影响节点收尾。
   registerExperiment(wsKey, node, j, runSec).catch(() => {});
@@ -2093,7 +2166,8 @@ async function finishNode(wsKey, node, j, _code, runSec, startedAt = Date.now() 
   // 接下一步）靠回执驱动，只有成功回执才闭环。仅署名派发才回（自动链节点不带署名，不轰炸；
   // 线级汇总仍归收尾）。notify.receipt=false 可关。
   if (ok && !node.quiet && CFG.notify?.receipt !== false) maybeNotifyReceipt(wsKey, node.id, runSec, summary).catch((e) => log('成功回执异常:', e?.message));
-  try { pushInbox({ wsKey, node: node.id, verdict: j.verdict, summary }); } catch {}   // 2026-10-29 带 wsKey：status 按工作区取，防串台
+  try { pushInbox({ wsKey, node: node.id, verdict: j.verdict, summary,
+    ...(node.strictSuccess ? {via:j.via,detail:j.detail} : {}) }); } catch {}   // 2026-10-29 带 wsKey：status 按工作区取，防串台
   if (!node.quiet && !node.__suppressFinishPush && notifyKind(CFG) !== 'off') {
     const icon = ok ? '✅' : (j.verdict === 'timeout' ? '⏹' : '❌');
     const text = `[${icon} ${j.verdict}] ${node.id} · ${formatDur(runSec)}\n${summary || [j.via, j.detail].filter(Boolean).join(' · ') || j.error || ''}`.slice(0, 600);
@@ -2230,7 +2304,10 @@ function wslUnitActive(unit) {
  * 超时护栏按原起点重算剩余时间，watch 规则照常挂，/q停 照常可用。
  */
 async function adoptOrphan(wsKey, node, n) {
-  const startedAt0 = Date.parse(n.startedAt) || Date.now();
+  // Restore the contract from the dispatch, even if plan.md changed during execution.
+  if (n.strictRun) node = { ...node, ...n.strictRun, strictSuccess:true };
+  else if (node.strictSuccess) node = { ...node, strictSuccess:false };
+  const startedAt0 = n.strictRun?.startedAt ?? (Date.parse(n.startedAt) || Date.now());
 
   // ── WSL 节点的再认领（2026-09-10）：账本里的 pid 是 wsl.exe 中继（quest 重启后已死，无意义），
   // 真正的存活判据是 WSL 内的 pidfile（setsid 进程组长）。日志在 WSL 内部，UNC 路径持久有效。
@@ -2268,8 +2345,9 @@ async function adoptOrphan(wsKey, node, n) {
       const metrics = extractMetrics(logFile);
       if (Object.keys(metrics).length) appendEvent(wsKey, { t: 'node.metrics', node: node.id, metrics });
       const recovered = recoverExitCode(logFile);
-    const j = judge(node, recovered == null ? 0 : recovered, runSec, logFile);
-      j.via = `${j.via}（quest 重启期间${finished ? '作业已结束，按日志退出码/产物判定' : 'WSL 进程已消失，按产物/关键词判定'}）`;
+    const j = node.strictSuccess ? judge(node, n.exitCode ?? recovered, runSec, logFile, startedAt, n.exitAt ? Date.parse(n.exitAt) : Date.now())
+      : judge(node, recovered == null ? 0 : recovered, runSec, logFile);
+      if (!node.strictSuccess) j.via = `${j.via}（quest 重启期间${finished ? '作业已结束，按日志退出码/产物判定' : 'WSL 进程已消失，按产物/关键词判定'}）`;
       try {
               node.__startedAt = n.startedAt;
               if (await offerResume(wsKey, node, j, n.resumeCount, n.interrupted, { cfg: CFG, appendEvent, qqPush, pushInbox, findLatestCheckpoint, wslUnc, log })) node.__suppressFinishPush = true;
@@ -2320,8 +2398,10 @@ async function adoptOrphan(wsKey, node, n) {
     const metrics = extractMetrics(logFile);
     if (Object.keys(metrics).length) appendEvent(wsKey, { t: 'node.metrics', node: node.id, metrics });
     const recovered = recoverExitCode(logFile);
-    const j = judge(node, recovered == null ? 0 : recovered, runSec, logFile);
-    j.via = `${j.via}（quest 重启期间进程已消失，按产物/关键词判定）`;
+    // cmd does not write an exit marker. A user log cannot replace a missing exit event.
+    const j = node.strictSuccess ? judge(node, n.exitCode, runSec, logFile, startedAt, n.exitAt ? Date.parse(n.exitAt) : Date.now())
+      : judge(node, recovered == null ? 0 : recovered, runSec, logFile);
+    if (!node.strictSuccess) j.via = `${j.via}（quest 重启期间进程已消失，按产物/关键词判定）`;
     try {
               node.__startedAt = n.startedAt;
               if (await offerResume(wsKey, node, j, n.resumeCount, n.interrupted, { cfg: CFG, appendEvent, qqPush, pushInbox, findLatestCheckpoint, wslUnc, log })) node.__suppressFinishPush = true;
@@ -3292,7 +3372,8 @@ async function orchestrate(wsKey) {
       state.planSeal === sealPlan(state.plan))) return;
   if (!state.plan) return;
   const plan = parsePlan(state.plan);
-  if (!plan.nodes.length) return;
+  if (!plan.nodes.length || plan.strictError) return;
+  const strictIds = new Set(plan.nodes.filter(n=>n.strictSuccess || state.nodes[n.id]?.strictRun).map(n=>n.id));
   const stOf = (id) => state.nodes[id]?.status ?? 'pending';
   const evOf = (id) => state.nodes[id]?.events ?? [];
 
@@ -3304,13 +3385,14 @@ async function orchestrate(wsKey) {
   const freezePolicy = new Map(plan.nodes.map((x) => [x.id, x.freezeOn || 'any-fail']));
   for (const n of plan.nodes) {
     if (stOf(n.id) !== 'pending' || !n.after?.length) continue;
-    const badAll = n.after.filter((d) => ['failed', 'timeout', 'frozen', 'cancelled', 'skipped'].includes(stOf(d)));
+    const badAll = n.after.filter(d => ['failed','timeout','frozen','cancelled','skipped'].includes(stOf(d)) &&
+      !(strictIds.has(d) && ['failed','timeout','cancelled'].includes(stOf(d)) && handlesFailure(n,d,state)));
     if (!badAll.length) continue;
     // 声明归属是双向的：写在下游（"别因为疑似上游冻我"）或写在上游（"我的疑似别拖累全链"）
     // 都生效；plan 头写一次则整条线兜底。任一处声明即按宽松口径处理，避免"字面写了却不生效"。
     const lenient = n.freezeOn === 'hard-fail-only' || badAll.some((d) => freezePolicy.get(d) === 'hard-fail-only');
     const soft = lenient
-      ? badAll.filter((d) => SOFT_VERDICTS.has(String(state.nodes[d]?.verdict || '')))
+      ? badAll.filter((d) => !strictIds.has(d) && SOFT_VERDICTS.has(String(state.nodes[d]?.verdict || '')))
       : [];
     const bad = badAll.find((d) => !soft.includes(d));
     if (!bad && soft.length && !evOf(n.id).includes('node.soft-pass')) {
@@ -3321,7 +3403,7 @@ async function orchestrate(wsKey) {
         qqPush(wsKey, `[⚠️ 疑似但放行] ${n.id}\n上游 ${desc} 判定为"疑似"（没找到完成证据，不等于失败）——本节点按 freeze_on: hard-fail-only 直接开跑。\n让 AI 用 quest_probe 查证上游；确认确实没跑完就 /q取消 ${n.id}`).catch(() => {});
       }
     }
-    if (bad && !evOf(n.id).includes('node.frozen')) {
+    if (bad && (strictIds.size || !evOf(n.id).includes('node.frozen'))) {
       appendEvent(wsKey, { t: 'node.frozen', node: n.id, ...state.planRoute, quiet: n.quiet, reason: `上游 ${bad} ${stOf(bad)}` });
       state.nodes[n.id] = state.nodes[n.id] ?? { status: 'pending', events: [] };
       state.nodes[n.id].status = 'frozen';
@@ -3334,6 +3416,7 @@ async function orchestrate(wsKey) {
   for (const n of plan.nodes) {
     if (stOf(n.id) !== 'pending' || !n.after?.length) continue;
     if (!n.after.every((d) => ['completed', 'failed', 'timeout', 'cancelled'].includes(stOf(d)))) continue;
+    if (strictIds.size && strictBlock(n,plan,state)) continue;
     if (n.when) {
       const pass = evalWhen(n.when, state);
       if (!pass) {
@@ -3346,14 +3429,14 @@ async function orchestrate(wsKey) {
       }
     }
     if (n.manual) {
-      if (!evOf(n.id).includes('node.ready')) {
+      if (strictIds.size || !evOf(n.id).includes('node.ready')) {
         appendEvent(wsKey, { t: 'node.ready', node: n.id, ...state.planRoute, quiet: n.quiet });
         pushInbox({ wsKey, node: n.id, verdict: 'ready（等人工派发）' });
       }
       continue;
     }
     log('auto-dispatch:', n.id, '(after', n.after.join(','), n.when ? `, when: ${n.when}` : '', ')');
-    dispatchJob(wsKey, n, { ...state.planRoute, automatic: true }).catch(() => {});
+    dispatchJob(wsKey, n, { ...state.planRoute, automatic: true }, strictIds.size>0).catch(() => {});
     break;
   }
 
@@ -3718,12 +3801,16 @@ setInterval(() => {
 }, 60 * 1000);
 
 import { bounded, signature, createViews, workspaceIndex } from './lib/workbench.mjs';
-const viewOf = createViews({home:HOMEOverride,read:readLedgerEvents,build:buildState,parse:parsePlan,delivery:receipts.delivery});
+const viewLedger = key => readLedgerEvents(key,true);
+const viewOf = createViews({home:HOMEOverride,read:viewLedger,build:buildState,parse:parsePlan,delivery:receipts.delivery});
 import { adapters } from './lib/workbench-plugins.mjs';
 const pluginView=adapters();
 delete process.env.QUEST_WORKBENCH_DSH_COOKIE;
 const summaries=new Map();
 const listHeaders=workspaceIndex(HOMEOverride);
+import { createHub } from './lib/agent-hub.mjs';
+const agentHub=createHub({home:HOMEOverride,policy:codexPolicy,headers:listHeaders,view:viewOf,
+  ledger:viewLedger,normalizeWs,wsKeyOf,sessions:()=>dshSessCache,delivery:receipts.delivery});
 
 // Read registrations without loadConvergeState's alias repair, writes or notifications.
 // Ledger keys are lossy: don't guess a parent by splitting a key on hyphens.
@@ -3767,12 +3854,16 @@ const server = http.createServer(async (req, res) => {
   const json = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(obj)); };
   try {
     const u = new URL(req.url, 'http://localhost');
+    // Require a capability-specific URL from updated clients. Legacy servers
+    // cannot silently accept this URL. Normalise BEFORE all policy checks.
+    const requireStrict = req.method==='POST' && ['/api/strict/plan','/api/strict/run'].includes(u.pathname);
+    if (requireStrict) u.pathname = u.pathname.replace('/strict/', '/');
     // 仪表盘页面本体免头认证（页面自己管 token：URL 参数/localStorage/弹窗）——所有数据 API 仍需 token
     // v2 控制台（并列试验页，/dashboard 不动）：写操作按钮 + 事件驱动实时 + 日志/loss 曲线
     if(req.method==='GET' && u.pathname==='/workbench'){
       res.writeHead(302,{location:'/workbench/'+u.search,'referrer-policy':'no-referrer'});return res.end();
     }
-    if(req.method==='GET' && /^\/workbench\/(?:index\.html|app\.js|support\.js|demo\.js|style\.css)?$/.test(u.pathname)){
+    if(req.method==='GET' && /^\/workbench\/(?:index\.html|app\.js|support\.js|demo\.js|style\.css|hub\.html|hub\.js|hub\.css)?$/.test(u.pathname)){
       const file=u.pathname.slice(11)||'index.html';
       const type={'.js':'text/javascript','.html':'text/html','.css':'text/css'}[path.extname(file)];
       const bytes=await fs.promises.readFile(path.join(import.meta.dirname,'workbench',file));
@@ -3839,7 +3930,29 @@ const server = http.createServer(async (req, res) => {
       const legacy = await readBody(req);
       if (/^codex:/i.test(legacy.dispatchedBy || legacy.by || '')) actor = 'unbound';
     }
+    if (req.method === 'POST' && ['/api/plan','/api/run','/api/dispatch','/api/specify'].includes(u.pathname)) {
+      const params = await readBody(req);
+      if ([...Object.keys(params), ...u.searchParams.keys()].some(k => /strict/i.test(k) &&
+          !(k==='strict_success' && u.pathname==='/api/run' && !u.searchParams.has(k))))
+        return json(400,{ok:false,error:'strict_success 只可在计划节点内或 /api/run JSON 中使用'});
+    }
     let access = null;
+    if (u.pathname === '/api/workbench/hub') {
+      const host=req.headers.host, site=req.headers['sec-fetch-site'], origin=req.headers.origin;
+      const key=req.headers['x-quest-dashboard-key'];
+      if(req.method!=='GET' || actor!==undefined || req.headers['x-quest-token']!==QUEST_TOKEN ||
+        !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
+        !/^(127\.0\.0\.1|localhost):\d+$/.test(host) || (origin && origin!=='http://'+host) ||
+        (site && site!=='same-origin') || (key && site!=='same-origin' && !origin))
+        return json(403,{error:'local-dashboard-required'});
+      try {
+        const result=await agentHub(u.searchParams,key,req.headers['x-quest-hub-session']);
+        return json(200,result);
+      } catch (err) {
+        const status=err.hubStatus || (err.policyError?403:503);
+        return json(status,{error:status===403?'access-denied':status===404?'unavailable':'hub-unavailable'});
+      }
+    }
     if (u.pathname === '/api/dashboard/codex' && req.method === 'POST') {
       if (actor !== undefined) deny('dashboard-only');
       const body = await readBody(req);
@@ -3901,7 +4014,7 @@ const server = http.createServer(async (req, res) => {
       return json(200, versionInfo());
     }
     if (req.method === 'GET' && u.pathname === '/api/ping') {
-      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDelegation: true, codexDeletionApproval: true, codexFirstMain: true, codexCompletedArchive: true, codexTeams: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true && !scopedWrites(), codexScopedWrite: scopedWrites(), codexWorkerVerification: true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
+      return json(200, { ok: true, uptimeSec: Math.round(process.uptime()), questVersion: QUEST_VERSION, capabilities: { strictSuccess:true, nodeWait: true, requestId: true, jobId: true, peek: true, cancel: true, approvalGate: runGateCfg.enabled !== false, guardedCancel: true, codexGovernance: true, codexDelegation: true, codexDeletionApproval: true, codexFirstMain: true, codexCompletedArchive: true, codexTeams: true, codexDashboard: true, codexWorkers, codexWorkerWrite: codexWorkers && CFG.codexWorker?.allowWrite === true && !scopedWrites(), codexScopedWrite: scopedWrites(), codexWorkerVerification: true, codexReceipts: CFG.codexReceipts?.enabled !== false } });
     }
     // 2026-12-02 诊断端点：某工作区的会话索引（只读会话目录）长什么样——排查"上报没送到 / 翻页没归档到"时先看这里
     if (req.method === 'GET' && u.pathname === '/api/session-index') {
@@ -3964,6 +4077,9 @@ const server = http.createServer(async (req, res) => {
       if(actor || !wsKey || ['.','..'].includes(wsKey) || !fs.existsSync(path.join(HOMEOverride,wsKey,'plan.md')))
         return json(404,{error:'工作区不可用'});
       const target=viewOf(wsKey).workspace;
+      if (u.searchParams.get('go')==='1' && (!path.isAbsolute(normalizeWs(target)) ||
+          path.relative(normalizeWs(target),normalizeWs(ws)) !== ''))
+        return json(404,{error:'工作区不匹配'});
       return json(200,await pluginView(CFG.workbench,u.pathname.split('/').at(-1),target));
     }
     if(req.method==='GET' && u.pathname==='/api/workbench'){
@@ -3975,6 +4091,23 @@ const server = http.createServer(async (req, res) => {
         return json(200,{version,unchanged:version===since});
       }
       let data=viewOf(wsKey,since);
+      if (u.searchParams.get('go')==='1' && u.searchParams.get('tray')==='1') {
+        const declared = normalizeWs(data.workspace);
+        if (!path.isAbsolute(declared) || path.relative(declared,normalizeWs(ws)) !== '')
+          return json(404,{error:'工作区不匹配'});
+        const compact={version:data.version,...viewOf.go(wsKey)};
+        if (u.searchParams.get('panel')==='1') {
+          const {verify,completed,running,issues,recent}=viewOf.tray(wsKey);
+          // Never forward logs, command lines, credentials, paths or delivery IDs.
+          const label=n=>n.title && n.title!==n.id && /^[\p{L}\p{N} _.-]{1,32}$/u.test(n.title) && !/[A-Za-z0-9_-]{24}|token|secret|password|api.?key/i.test(n.title) ? n.title : '';
+          compact.panel={verify,completed,
+            running:running.map(n=>({name:label(n),started:n.started})),
+            issues:issues.map(n=>({name:label(n),reason:n.reason})),
+            recent:recent.map(n=>({name:label(n),historical:n.historical,receipt:!!n.receipt})),
+            adapters:['resource','summary'].filter(k=>CFG.workbench?.[k]===true)};
+        }
+        return json(200,compact);
+      }
       // Visible clients request a preview even on unchanged, incremental polls.
       // Hidden tray waits, index and revision probes must not count as use.
       if(u.searchParams.get('preview')==='1') feedback.visit();
@@ -4007,9 +4140,39 @@ const server = http.createServer(async (req, res) => {
       return json(200,{...data,gates,output,approvals,unread:inbox.filter(m=>m.wsKey===wsKey).length,service:QUEST_VERSION});
     }
     if (req.method === 'GET' && u.pathname === '/api/status') {
+      if (!actor && u.searchParams.get('projection')==='flow' && u.searchParams.get('peek')==='1' &&
+          u.searchParams.get('ui')==='1' && u.searchParams.get('go')==='1') {
+        // An explicit read-only projection avoids dirOf(), inbox delivery,
+        // converge-state repair and activity probes in the legacy response.
+        if (!wsKey || ['.','..'].includes(wsKey) || !path.isAbsolute(normalizeWs(ws)))
+          return json(404,{error:'workspace-unavailable'});
+        const pathName=path.join(HOMEOverride,wsKey,'plan.md');
+        const md=fs.existsSync(pathName)?fs.readFileSync(pathName,'utf8'):'';
+        const parsed=parsePlan(md);
+        const target=normalizeWs(parsed.meta?.workspace || ws);
+        if(!path.isAbsolute(target) || path.relative(target,normalizeWs(ws))!=='')
+          return json(404,{error:'workspace-mismatch'});
+        const st=buildState(wsKey,{lines:viewLedger(wsKey),plan:md,ids:new Map(parsed.nodes.map(n=>[n.id,n]))});
+        const nodes=parsed.nodes.map(n=>{
+          const r=Object.hasOwn(st.nodes,n.id)?st.nodes[n.id]:{};
+          return {id:n.id,inPlan:true,after:n.after||[],status:r.status||(n.draft?'draft':'pending'),
+            exitCode:r.exitCode,runSeconds:r.runSeconds,verdict:r.verdict,via:r.via,
+            // Do not expose the judge's free-form message, artifact names or paths.
+            missingArtifact:r.status==='failed' && r.verdict==='suspect' &&
+              r.via==='success-claim-failed' && /^未找到 /.test(r.judgeDetail || ''),
+            verificationState:r.codexWorker?.verification?.state};
+        });
+        viewOf(wsKey);
+        return json(200,{goSnapshot:viewOf.go(wsKey),plan:{workspace:target,nodes}});
+      }
       const state = buildState(wsKey);
       const plan0 = state.plan ? parsePlan(state.plan) : { nodes: [] };
       const plan = mergedPlanNodes(plan0, state); // 并入账本独有节点（快速单发）
+      let goSnapshot;
+      if (u.searchParams.get('go')==='1' && !actor && wsKey && !['.','..'].includes(wsKey)) {
+        viewOf(wsKey);
+        goSnapshot=viewOf.go(wsKey);
+      }
       // 展示排序与 progress.md 一致：已完成（时间正序）→运行中→异常→待办（声明序）
       // 带上 plan 侧的元数据（after/manual/success/shell）——控制台要靠 after 画任务链路线图；
       // inPlan 区分"plan.md 声明的节点"与"账本里的快速单发节点"（后者没有 after）。
@@ -4057,6 +4220,7 @@ const server = http.createServer(async (req, res) => {
       }
       for (const n of nodes) n.by ??= ''; // buildState 已在本次回放中记录署名
       return json(200, {
+        goSnapshot,
         asOf: new Date().toISOString(),   // 2026-09-23（kl P2）：快照时刻——汇总与实况赛跑时,消费方能自判新鲜度
         plan: { owner: state.planRoute?.dispatchedBy, codexReceipt: state.planRoute?.codexReceipt, planId: state.planId, workspace: plan.meta?.workspace || ws, title: plan.meta?.title || '', nodes, closedAt: state.closedAt || null, closedReason: state.closedReason || '' },
         line: {
@@ -4153,6 +4317,8 @@ const server = http.createServer(async (req, res) => {
         return json(400, { error: 'invalid-or-disabled-codex-receipt' });
       }
       const parsed = parsePlan(body.markdown || '');
+      if (parsed.strictError || (requireStrict && !parsed.nodes.some(n=>n.strictSuccess)))
+        return json(400, {ok:false,error:parsed.strictError || 'strict_success: 计划中没有启用严格验收的节点'});
       if (parsed.errors.length) return json(400, { ok: false, errors: parsed.errors });
       // 写入时预检（2026-09-22 用户内测提议）：Python 和直接调用的 Node.js 脚本检查，
       // **只警告不拦**——当天实测"plan 三个脚本都不存在，建好了却派不了"，写入时提醒比派发时
@@ -4246,6 +4412,9 @@ const server = http.createServer(async (req, res) => {
     // v0.3 门禁：白名单直通 / 白天挂起 QQ 确认 / 夜间自批（reason+额度）
     if (req.method === 'POST' && u.pathname === '/api/run') {
       const b = await readBody(req);
+      if ((b.strict_success !== undefined && typeof b.strict_success !== 'boolean') ||
+          (requireStrict && b.strict_success !== true) || (b.strict_success && !parseStrictClaims(b.success)))
+        return json(400,{ok:false,error:'strict_success 需布尔开关和可核实的 success，限 300 字符，用 && 连接'});
       if (!validRoute(b) || (b.codexReceipt && CFG.codexReceipts?.enabled === false)) {
         return json(400, { error: 'invalid-or-disabled-codex-receipt' });
       }
@@ -4268,7 +4437,7 @@ const server = http.createServer(async (req, res) => {
           autoFix: b.autoFix === true, fixBudget: 2,
           progressMinutes: Number(b.progressMinutes) || 0,   // F1：进度推送（分钟，0=关）
           handoff: String(b.handoff || '快速单发任务').slice(0, 2000),
-          success: String(b.success || '').slice(0, 300),
+          success: String(b.success || '').slice(0, 300), ...(b.strict_success ? {strictSuccess:true} : {}),
           after: [], when: '', watchRules: [],
           shell: b.shell === 'wsl' ? 'wsl' : 'windows',
         };
@@ -4775,6 +4944,7 @@ const server = http.createServer(async (req, res) => {
       if (ins.length) lines.splice(start + 1, 0, ...ins);
       const newMd = lines.join('\n');
       const recheck = parsePlan(newMd);
+      if (recheck.strictError) return json(400,{ok:false,error:recheck.strictError});
       const nd2 = recheck.nodes.find((x) => x.id === nodeId);
       if (!nd2 || nd2.draft || !nd2.command) {
         return json(200, { ok: false, error: '回填后复检未通过（节点仍无 command）——请检查 plan 格式' });
@@ -5042,6 +5212,8 @@ const server = http.createServer(async (req, res) => {
       const failed = [];
       for (const node of targets) {
         try {
+          const blocked=strictBlock(node,plan,state);
+          if (blocked) { failed.push({node:node.id,error:blocked}); continue; }
           markResumed(wsKey, node.id, appendEvent);
           appendEvent(wsKey, { t: 'node.unfrozen', node: node.id });
           const rr = await dispatchJob(wsKey, node);
@@ -5296,6 +5468,8 @@ const server = http.createServer(async (req, res) => {
         }
         const node = plan?.nodes.find((n) => n.id === body.node);
         if (!node) return reply(404, { ok: false, error: `节点 ${body.node} 不在当前 plan.md 里` });
+        const blocked=strictBlock(node,plan,state);
+        if (blocked) return reply(409,{ok:false,error:blocked});
         const st = state.nodes[node.id]?.status;
         if (st === 'running' || activeJobs.has(wsKey + '|' + node.id) || scriptLocks.get(wsKey)?.get(scriptKeyOf(node.command))?.node === node.id) return reply(409, { ok: false, error: '该节点已在运行' });
         // 2026-10-08 三件套之三：同脚本并发锁（plan 节点派发同受约束）
@@ -5309,7 +5483,7 @@ const server = http.createServer(async (req, res) => {
         acquireScriptLock(wsKey, node.id, node.command);
         // 2026-09-09：显式派发冻结节点 = 人工解冻（重派上游后下游自动复活）。
         // 解冻自身 + 沿 after 边可达的所有冻结后代。
-        if (st === 'frozen' || st === 'ready' || st === 'failed' || st === 'timeout') {
+        if (st === 'frozen' || st === 'ready' || st === 'failed' || st === 'timeout' || (node.strictSuccess && st==='completed')) {
           const reach = new Set([node.id]);
           for (;;) {
             const add = plan.nodes.filter((n2) => (n2.after ?? []).some((a) => reach.has(a)) && !reach.has(n2.id)).map((n2) => n2.id);
@@ -5326,7 +5500,7 @@ const server = http.createServer(async (req, res) => {
         if (!owner.codexReceipt && body.inheritReceipt === true && owner.dispatchedBy === state.planRoute?.dispatchedBy && CFG.codexReceipts?.enabled !== false) {
           owner.codexReceipt = state.planRoute?.codexReceipt;
         }
-        const r = await dispatchJob(wsKey, node, { runId: body.runId, requestId: body.requestId, ...owner, explicit: true });
+        const r = await dispatchJob(wsKey, node, { runId: body.runId, requestId: body.requestId, ...owner, explicit: true }, plan.nodes.some(n=>n.strictSuccess || state.nodes[n.id]?.strictRun));
         return reply(200, { ...r, nodeId: node.id });
       });
       return json(receipt.code, receipt.body);
@@ -5485,6 +5659,9 @@ const server = http.createServer(async (req, res) => {
         const n = state.nodes[id];
         if (['running'].includes(n.status)) { skipped.push({ node: id, why: '在跑' }); continue; }
         if (!n.logTs && !n.verdict) { skipped.push({ node: id, why: '无日志/无判定' }); continue; }
+        // Do not certify an old run using later files or a new plan. A corrected
+        // strict failure must be retried as a new job, never promoted by replay.
+        if (n.strictRun) { skipped.push({node:id,why:'严格验收保留原批次结论，请修复后重跑'}); continue; }
         const pn = planById.get(id) ?? {};
         // 车道按「日志到底在哪」反推：老账本没记 shell（quick.dispatched 是 2026-09-14 才加的），
         // 只看账本车道会把 WSL 快速单发当成 Windows → 找不到日志 → 全部跳过，而那批正是 /mnt/c 盲区
@@ -5500,7 +5677,7 @@ const server = http.createServer(async (req, res) => {
         // 无产物（预演实测 23 个这样的误降级）。宁可不重算，也不能制造新的假失败。
         const cwdKnown = pn.cwd || n.cwd;
         if (!cwdKnown) { skipped.push({ node: id, why: '原始工作目录未知（plan 已替换/账本未记），不重算以免误判' }); continue; }
-        const node = { ...pn, id, cwd: cwdKnown, shell: lane, success: pn.success || n.success || '', expectMinutes: pn.expectMinutes ?? n.expectMinutes ?? 30 };
+        const node = { ...pn, strictSuccess:false, id, cwd: cwdKnown, shell: lane, success: pn.success || n.success || '', expectMinutes: pn.expectMinutes ?? n.expectMinutes ?? 30 };
         // 退出码优先用账本里记的真实值（node.exited），其次才是日志里的 EXIT_CODE；
         // 都没有才当 0——否则 Windows 车道真实 exit 126 的崩溃会被误判成成功。
         const recovered = n.exitCode != null ? Number(n.exitCode) : recoverExitCode(logFile);

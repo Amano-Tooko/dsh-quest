@@ -19,7 +19,7 @@ try {
   const ws=s.ws['中文 demo'],id='session-'+randomUUID(),exec={agent:{id,session:{header:{id,cwd:ws}}}};
   const tools=new Map(), failures=[];
   apply({tools:{register(t){tools.set(t.name,t)}}},{baseUrl:'http://127.0.0.1:'+port,token:s.token});
-  assert.equal(tools.size,16);
+  assert.equal(tools.size,17);
   async function call(name,args={}){
     const t=tools.get('quest_'+name);
     const v=await t.execute(args,exec);
@@ -33,7 +33,7 @@ try {
     console.log({killed:v.killed,ms:v.ms,secs:v.secs});
     assert.ok(v.ok && v.killed && v.ms>=29500 && v.ms<35000 && v.log.includes('123'));
   } else {
-    assert.equal((await s.api('GET','/api/status?peek=1&ui=1&ws='+encodeURIComponent(ws))).json.unread.length,1);
+    assert.equal((await call('verdicts')).v.summary.active,0);
     const first=await call('status');
     assert.equal(first.v.unread.length,1);
     assert.match(first.text,/sample:ok/);

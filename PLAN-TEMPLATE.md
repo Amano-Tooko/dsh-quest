@@ -25,7 +25,8 @@ command: <完整命令，解释器用绝对路径，如 E:\python_env\pinn\Scrip
 cwd: <工作目录>
 expect_minutes: <预计分钟数；超时护栏=2倍。估法见下方「写作红线」第 2 条：单件实测成本 × 件数>
 timeout_seconds: <显式超时秒数（可选；给了就不用 expect_minutes×2 的推算）>
-success: <成功判据 —— **判定器会强制核对**，见下方「成功判据 success:」一节。写法：引号里的关键词、文件名/通配、指标阈值>
+success: <见下方「成功判据 success:」。默认未提取到指标时可能放行，需要全部证据请按下节启用严格验收>
+# 可选节点字段 strict_success: true，先确认服务和工具支持。示例见下文。
 after: <上游节点 id，逗号分隔；链头节点不写此行>
 when: <条件门控（可选）：如 train-a.metrics.loss_slope_10ep < -0.05 或 train-a.verdict==ok——上游好跑这条分支、不好跑另一条>
 manual: <true=上游完成后停下等人工确认（门禁队列，QQ/控制台放行）；缺省=false 全自动>
@@ -101,8 +102,7 @@ handoff: |
 
 ## 成功判据 success:（2026-09-13 起会被强制核对）
 
-以前这个字段只是写给 worker/人看的白话描述，判定器不读它；现在**判定器会把它解析成可机器校验的条件并硬核对**，
-三项里任一项不满足 → 判 `suspect`（不是 failed：跑完了但没达标，交给人/AI 判），并写明缺什么。
+默认兼容旧计划。可解析的关键词、产物或已提取指标不满足会判 `suspect`，节点状态为 `failed`。缺少指标时仍可能 `completed / ok` 并标记未核实。依赖实测指标的流程建议启用下方严格验收。
 
 | 写法 | 含义 | 例 |
 |---|---|---|
@@ -116,6 +116,17 @@ handoff: |
 - **提不到指标 → 记「未核实」而不是判失败**（宁可漏判不误杀：假阳会浪费一整晚算力）。`via` 里会显示 `success-declared（未核实:…）`。
 - 声明了判据就**压过**通用关键词表：即使日志里出现了"完成"，只要声明项没满足就是 `suspect`。
 - 与冻结策略的配合：`suspect` 默认冻结下游；若希望"疑似"放行，给节点/plan 头加 `freeze_on: hard-fail-only`（见上节）。
+
+### 严格验收（每个节点单独开启，默认关闭）
+
+先核对 `quest_capabilities` 的顶层 `strictSuccess` 为 true，HTTP 查看 `GET /api/ping` 的 `capabilities.strictSuccess`。旧服务和旧客户端可能忽略新字段，请同时升级。Quick 用 `quest_run` 的布尔参数 `strict_success: true`。计划把下面两行顶格写在要验收的节点内。
+
+```text
+strict_success: true
+success: val_loss < 0.1 && result.json
+```
+
+两项均须来自当前执行。日志写 `val_loss=0.04` 或 `val_loss: 0.04`。缺证据为 `strict-unverified`，实测不达标为 `strict-unmet`，均为 `failed / suspect`，即使使用 `hard-fail-only` 也会冻结依赖成功的下游。显式处理失败时使用 `after: solve` 和 `when: solve.verdict != ok`。修复后重派原节点。完整示例见服务仓库的 `docs/STRICT-SUCCESS.md`。
 
 ## 冻结策略 freeze_on（②c，2026-09-12）
 
