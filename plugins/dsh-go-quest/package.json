@@ -1,0 +1,96 @@
+{
+  "name": "dsh-go-quest",
+  "version": "0.1.0",
+  "description": "Track Quest jobs and see which missing output blocked a later step, even after exit code 0. Read-only. Requires Quest on the remote DSH host. Use a separate profile from the full dsh-quest plugin.",
+  "license": "MIT",
+  "homepage": "https://github.com/Amano-Tooko/dsh-quest",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "0.3.0-rc.3 || 0.3.0-rc.5"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "README.md",
+    "go.js",
+    "flow.js",
+    "panel.js",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": "Quest",
+    "icon": "workflow",
+    "contributes": {
+      "composer.strip": [
+        {
+          "id": "progress",
+          "icon": "workflow"
+        }
+      ],
+      "composer.docks": [
+        {
+          "id": "workflow-dock",
+          "title": "Quest · 进度",
+          "icon": "workflow",
+          "collapsible": true,
+          "defaultCollapsed": true
+        }
+      ],
+      "panels": [
+        {
+          "id": "members",
+          "title": "Quest · 多智能体",
+          "placement": [
+            "session.tab",
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        },
+        {
+          "id": "workflow",
+          "title": "Quest · 工作流",
+          "placement": [
+            "session.tab",
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        },
+        {
+          "id": "overview",
+          "title": "Quest",
+          "placement": [
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        }
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Amano-Tooko/dsh-quest.git",
+    "directory": "plugins/dsh-go-quest"
+  },
+  "bugs": {
+    "url": "https://github.com/Amano-Tooko/dsh-quest/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-go",
+    "quest",
+    "workflow",
+    "verification"
+  ]
+}
