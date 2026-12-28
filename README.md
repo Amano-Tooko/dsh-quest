@@ -8,15 +8,16 @@
 
 <a id="现有-ai-agent-的可靠任务执行层"></a>
 
-<h3 align="center">A reliable task execution layer for the AI agents you already use</h3>
+<h3 align="center">Quest · Multi-agent workflows with independent checks</h3>
 
 <p align="center">
-  Run builds, tests and batch jobs in the background. Quest checks each step against your criteria.<br>Quest runs locally, supports MCP and shows progress, logs and results for each step in the dashboard.
+  Assign work to agents, run independent tasks in parallel and check the results before the next step starts.<br>Use Quest to coordinate the whole workflow, or run <a href="#quest-verifier">Quest Verifier</a> on its own.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#codex-team">Multi-agent example</a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="#quest-map">Module map</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
   <a href="plugins/orca-quest/">Orca plugin</a> &nbsp;·&nbsp;
@@ -43,32 +44,31 @@
 
 <a id="为什么用-quest"></a>
 
-## Why Quest
+<a id="why-quest"></a>
+<a id="quest-map"></a>
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Background jobs and checkpoints</strong><br><br>
-      Training, simulations and builds keep running after you close the chat. After a reboot, jobs that support checkpoints can resume from the last save.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Dependencies and conditional branches</strong><br><br>
-      After a simulation, Quest checks the data. Set the workflow to start training if the checks pass or rerun missing cases if they fail.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Automatic checks and repairs</strong><br><br>
-      Even after a clean exit, Quest checks the logs, files or metrics you specify. Enable automatic repairs to retry failed tasks within a set limit.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Agent roles and permissions</strong><br><br>
-      Set permissions per agent and route receipts back to the assigning chat. The task ledger shows who assigned each job, who ran it and whether it passed.
-    </td>
-  </tr>
-</table>
+## Quest modules
 
----
+![Quest connects Workflow, Teams and Workbench with Verifier, Recovery and Budget](assets/quest-map-en.svg)
+
+| Module | What it does |
+| --- | --- |
+| [Workflow](PLAN-TEMPLATE.md) | Run independent jobs in parallel. Start training only after the simulation data passes its checks. |
+| [Teams](#codex-team) | Assign workers and a read-only reviewer. Follow each task back to the chat that requested it. |
+| [Workbench](#demo) | Inspect jobs, logs and receipts by workspace. Open a frozen task to see which dependency failed. |
+| [**Verifier**](#quest-verifier) | Check artifacts, tests, metrics and tool traces offline. Runs independently of the Quest service. |
+| [Recovery](docs/EFFECT-RECOVERY.md) | Retry a failed computation within a limit. Pause guarded writes with uncertain outcomes for a read-only check. |
+| [Budget](docs/TASK-BUDGET.md) | Let the host reserve a task’s step, retry and spending allowances before calling a tool. |
+
+**Integrations** · [MCP](README-MCP.md) · [dsh-Go](plugins/dsh-go-quest/) · [Orca](plugins/orca-quest/) · [QQ Bridge](https://github.com/Amano-Tooko/qq-bridge-work)
+
+## Quest Verifier
+
+A training job exits successfully. Did it meet the target? For a rule of `val_loss < 0.1`, a measured value of `0.08` **passes**, `0.10` **fails**, and a missing measurement is **unverified**. The host decides whether the next task can start.
+
+[Try the standalone package](plugins/quest-verifier/README.md) · [CLI, JavaScript and MCP](plugins/quest-verifier/CORE.md) · [Audit tool calls and receipts](plugins/quest-verifier/HOST.md)
+
+> **Source preview** · Verifier 0.3.0, guarded writes and host budgets are local candidates. Use Node.js 22+ for Verifier. The host supplies trusted traces, billing data and read-only access to external results. The published Quest 0.15.0 already supports [strict task checks](docs/STRICT-SUCCESS.md).
 
 <a id="codex-team"></a>
 
@@ -152,10 +152,6 @@ Start a new session, check that `quest_run`, `quest_plan` and `quest_log` are av
 Open the [local dashboard](http://127.0.0.1:3110/dashboard). Look for `42` in the log and an `ok` verdict.
 
 ---
-
-## Quest Verifier
-
-The [standalone verifier](plugins/quest-verifier/README.md) checks artifacts, tests, metrics, external receipts and tool traces offline without a Quest service. Use JavaScript, CLI, read-only MCP or DSH. Hosts decide when to submit. Quest handles orchestration, [call budgets](docs/TASK-BUDGET.md), automatic repairs, [recovery](docs/EFFECT-RECOVERY.md) and notifications.
 
 <a id="更多"></a>
 
