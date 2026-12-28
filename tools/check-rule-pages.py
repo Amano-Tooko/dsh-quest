@@ -13,6 +13,7 @@ with sync_playwright() as p:
    page.goto('https://amano-tooko.github.io/dsh-quest/'+('en/' if lang=='en' else '')+'?case=verifier')
    page.locator('#demoBar a').click()
   else:page.goto(Path('_site/rules/index.html').resolve().as_uri()+'?lang='+lang)
+  page.wait_for_selector('[data-key]')
   assert page.locator('html').get_attribute('lang').startswith(lang)
   for k,v in zip(['rain91','rain92','unit','stable','changing','partial'],['passed','failed','unverified']*2):
    if k=='stable':page.locator('#mesh').click()
@@ -22,6 +23,7 @@ with sync_playwright() as p:
    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
    if live and k=='changing':
     page.reload()
+    page.wait_for_selector('[data-key]')
     assert page.locator('#report').get_attribute('data-status')==v
   page.locator('#lang').click()
   assert page.locator('[data-key=partial]').get_attribute('aria-pressed')=='true'
