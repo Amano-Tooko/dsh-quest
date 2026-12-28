@@ -216,7 +216,7 @@ export function parseStrictClaims(src) {
 
 // One bounded pass. Only the last assignment to the exact identifier counts.
 // Keep malformed assignments too: a previous finite sample cannot rescue NaN.
-function strictSamples(text, conditions) {
+export function strictSamples(text, conditions) {
   const values = new Map(conditions.map(c => [c.metric.toLowerCase(), undefined]));
   if (!values.size) return values;
   // Only consume the key and separator. The apparent value of any label
