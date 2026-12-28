@@ -8,15 +8,16 @@
 
 <a id="现有-ai-agent-的可靠任务执行层"></a>
 
-<h3 align="center">A reliable task execution layer for the AI agents you already use</h3>
+<h3 align="center">Quest · Multi-agent workflows with independent checks</h3>
 
 <p align="center">
-  Run builds, tests and batch jobs in the background. Quest checks each step against your criteria.<br>Quest runs locally, supports MCP and shows progress, logs and results for each step in the dashboard.
+  Assign work to agents, run independent tasks in parallel and check the results before the next step starts.<br>Use Quest to coordinate the whole workflow, or run <a href="#quest-verifier">Quest Verifier</a> on its own.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#codex-team">Multi-agent example</a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="#quest-map">Module map</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
   <a href="plugins/orca-quest/">Orca plugin</a> &nbsp;·&nbsp;
@@ -43,32 +44,31 @@
 
 <a id="为什么用-quest"></a>
 
-## Why Quest
+<a id="why-quest"></a>
+<a id="quest-map"></a>
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Background jobs and checkpoints</strong><br><br>
-      Training, simulations and builds keep running after you close the chat. After a reboot, jobs that support checkpoints can resume from the last save.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Dependencies and conditional branches</strong><br><br>
-      After a simulation, Quest checks the data. Set the workflow to start training if the checks pass or rerun missing cases if they fail.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>Automatic checks and repairs</strong><br><br>
-      Even after a clean exit, Quest checks the logs, files or metrics you specify. Enable automatic repairs to retry failed tasks within a set limit.
-    </td>
-    <td width="50%" valign="top">
-      <strong>Agent roles and permissions</strong><br><br>
-      Set permissions per agent and route receipts back to the assigning chat. The task ledger shows who assigned each job, who ran it and whether it passed.
-    </td>
-  </tr>
-</table>
+## Quest modules
 
----
+![Quest connects Workflow, Teams and Workbench with Verifier, Recovery and Repair Budget](assets/quest-map-en.svg)
+
+| Module | What it does |
+| --- | --- |
+| [Workflow](PLAN-TEMPLATE.md) | Run independent jobs in parallel. Start training only after the simulation data passes its checks. |
+| [Teams](#codex-team) | Assign workers and a read-only reviewer. Follow each task back to the chat that requested it. |
+| [Workbench](#demo) | Inspect jobs, logs and receipts by workspace. Open a frozen task to see which dependency failed. |
+| [**Verifier**](#quest-verifier) | Check files, test results and metrics offline in DSH without running the Quest service. |
+| [Recovery](docs/GUIDE.md) | Hold dependent tasks when a check fails. With automatic repair enabled, rerun the failed node and check it again. |
+| [Repair budget](docs/GUIDE.md) | Set `fix_budget` to cap repair attempts per node and hand the task back to a human when the limit is reached. |
+
+**Integrations** · [MCP](README-MCP.md) · [dsh-Go](plugins/dsh-go-quest/) · [Orca](plugins/orca-quest/) · [QQ Bridge](https://github.com/Amano-Tooko/qq-bridge-work)
+
+## Quest Verifier
+
+Already using DSH? Install Verifier from source to check the evidence before a handoff. For example, a training job exits cleanly with a target of `val_loss < 0.1`. A value of `0.08` **passes**, `0.10` **fails**, and a missing measurement stays **unverified**.
+
+The plugin is read-only. The host decides whether to submit. To block downstream tasks automatically, enable strict checks in a Quest plan.
+
+[Standalone installation and example](plugins/quest-verifier/README.md) · [Strict checks in Quest](docs/STRICT-SUCCESS.md)
 
 <a id="codex-team"></a>
 

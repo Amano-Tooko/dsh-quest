@@ -4,15 +4,16 @@
   <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · AI 任务编排与验收" width="640"></a>
 </p>
 
-<h3 align="center">现有 AI Agent 的可靠任务执行层</h3>
+<h3 align="center">Quest · 多 Agent 协作与独立验收</h3>
 
 <p align="center">
-  让 AI 在后台跑构建、测试和批处理任务，按你设定的标准逐步验收。<br>Quest 在本地运行，支持 MCP。每一步的进度、日志和验收结果都能在控制台查看。
+  让多个 Agent 并行处理任务，由主对话核对回执，按验收结果决定下一步。<br>用 Quest 管理完整工作流，也可以单独使用 <a href="#quest-verifier">Quest Verifier</a> 验收已有任务。
 </p>
 
 <p align="center">
   <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
   <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><strong>应用发布流水线</strong></a> · <a href="#codex-team">多 Agent 协作</a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
+  <a href="#quest-map">模块导航</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
   <a href="plugins/orca-quest/">Orca 插件</a> &nbsp;·&nbsp;
@@ -37,32 +38,31 @@
 </p>
 <p align="center"><a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
-## 为什么用 Quest
+<a id="为什么用-quest"></a>
+<a id="quest-map"></a>
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <strong>后台执行与断点续跑</strong><br><br>
-      关掉对话，训练、仿真或编译仍在后台运行。机器重启后，支持断点恢复的任务可从上次保存的位置继续。
-    </td>
-    <td width="50%" valign="top">
-      <strong>依赖调度与条件分支</strong><br><br>
-      仿真结束后自动检查数据，检查通过再启动训练。如果缺了几组数据，就按预设分支补跑对应工况。
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <strong>自动验收与失败修复</strong><br><br>
-      命令结束后，Quest 按约定检查日志、文件或指标。验收失败时，可按预设次数尝试自动修复并重跑。
-    </td>
-    <td width="50%" valign="top">
-      <strong>多 Agent 协作与岗位权限</strong><br><br>
-      为每个 Agent 配置岗位与权限，回执定向返回派单对话。谁派单、谁执行、验收是否通过，都能在任务账本里查到。
-    </td>
-  </tr>
-</table>
+## Quest 模块导航
 
----
+![Quest 连接任务编排、团队协作、工作台、独立验收、故障恢复和修复预算](assets/quest-map-zh.svg)
+
+| 模块 | 能做什么 |
+| --- | --- |
+| [任务编排](PLAN-TEMPLATE.md) | 并行运行独立任务。比如先跑多个仿真工况，数据验收通过后再启动训练。 |
+| [团队协作](#codex-team) | 为开发和只读审核分配不同权限，将每个任务的回执送回派单对话。 |
+| [工作台](#demo) | 按工作区查看任务、日志和回执。节点被冻结时，查看哪个上游依赖出了问题。 |
+| [**独立验收**](#quest-verifier) | 用 DSH 插件离线核对本轮产物、测试结果和数值指标，无需启动 Quest 服务。 |
+| [故障恢复](docs/GUIDE.md) | 暂停依赖失败结果的任务。启用自动修复后，重新运行失败节点并再次验收。 |
+| [修复预算](docs/GUIDE.md) | 用 `fix_budget` 限制节点的自动修复次数，达到上限后交给人工处理。 |
+
+**接入方式** · [MCP](README-MCP.md) · [dsh-Go](plugins/dsh-go-quest/) · [Orca](plugins/orca-quest/) · [QQ 桥](https://github.com/Amano-Tooko/qq-bridge-work)
+
+## Quest Verifier
+
+已有自己的 DSH 工作流？可以从源码单独安装 Verifier，在交单前检查本轮证据。比如训练程序正常退出，验收条件是 `val_loss < 0.1`。测得 `0.08` 则**通过**，测得 `0.10` 则**失败**，缺少指标则**未核实**。
+
+插件只读核查，由接入方决定是否交单。要自动暂停下游任务，可在 Quest 计划中启用严格验收。
+
+[独立安装与示例](plugins/quest-verifier/README.zh.md) · [Quest 严格验收](docs/STRICT-SUCCESS.md)
 
 <a id="codex-team"></a>
 
