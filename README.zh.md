@@ -66,7 +66,9 @@ Verifier 只读核查，由接入方决定是否交单。要自动暂停下游�
 
 [独立安装与示例](plugins/quest-verifier/README.zh.md) · [CLI、JavaScript 和 MCP](plugins/quest-verifier/CORE.zh.md) · [核查调用轨迹与外部回执](plugins/quest-verifier/HOST.md)
 
-> **源码预览** · Verifier 0.3.0、外部写入保护和宿主预算仍是本地候选功能。Verifier 需要 Node.js 22+。调用轨迹、计费数据和外部结果的只读查询由接入方提供。已发布的 Quest 0.15.0 可使用[严格验收](docs/STRICT-SUCCESS.md)。
+> **Quest 0.16.0 · Verifier 0.3.0** · [体验测试完整性验收](https://amano-tooko.github.io/dsh-quest/?case=verifier) · [接入指南](plugins/quest-verifier/SUITE.md)
+>
+> Verifier 可独立运行，要求 Node.js 22+。可信宿主提供测试基线、调用记录与外部回执，并决定是否交单。Quest 负责预算、恢复和[严格验收](docs/STRICT-SUCCESS.md)。
 
 [宿主调用预算](docs/TASK-BUDGET.md) · [外部写入中断恢复](docs/EFFECT-RECOVERY.md)
 

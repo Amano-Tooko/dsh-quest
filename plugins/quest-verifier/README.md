@@ -1,6 +1,6 @@
 # Quest Verifier
 
-**0.3.0 local candidate** · [Independent API, JSON v1, CLI, Python and read-only MCP](CORE.md) · [Python example](example.py)
+**0.3.0** · [Independent API, JSON v1, CLI, Python and read-only MCP](CORE.md) · [Python example](example.py)
 
 English · [简体中文](README.zh.md) · [Trace and effect audits](HOST.md) · [Changes](CHANGELOG.md) · [Testing and releases](RELEASING.md)
 
@@ -10,10 +10,10 @@ Check a fresh artifact, named Node tests and numerical thresholds before handoff
 
 ## Run standalone
 
-Place the local archive in an empty directory. This Python example exercises missing files, absent measurements, equality at a strict limit, repair and superseded runs.
+Start in an empty directory. This Python example exercises missing files, absent measurements, equality at a strict limit, repair and superseded runs.
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.3.0.tgz
+npm install --ignore-scripts dsh-quest-verifier@0.3.0
 python node_modules/dsh-quest-verifier/example.py
 ```
 
@@ -21,7 +21,7 @@ Use `dsh-quest-verifier/core` for evidence, `/trace` and `/effect` for host audi
 
 Quest Verifier is designed for AI agents across frameworks. It checks artifacts, test results and metrics offline against your criteria without a running Quest service.
 
-**Integration options** · The public version provides a DSH plugin. The standalone CLI, JavaScript API and read-only MCP interface for other workflows have been tested locally and are pending release.
+**Integration options** · Use the DSH plugin, standalone CLI, JavaScript API or read-only MCP interface. [Try the demo](https://amano-tooko.github.io/dsh-quest/en/?case=verifier)
 
 ## DSH plugin
 
@@ -29,7 +29,7 @@ A read-only DSH tool for members of a [dsh-Go Hive](https://github.com/ccch1mney
 
 **Advisory only.** The member decides whether to finish. Hive accepts a native `done` even with failed checks. The plugin never calls `work`, runs commands, changes a board, writes files, or enforces a Quest dependency gate. For enforcement use a separately controlled Quest job with a supported acceptance policy.
 
-## Local candidate
+## Install from source
 
 Use a spare **local** DSH web profile with Node 22+ and the usual DSH package manager. Tested with Node 24.23.0 and DSH 0.3.0-rc.3. No public package or marketplace installation is assumed. From the repository root:
 

@@ -2,7 +2,7 @@
 
 [简体中文](CORE.zh.md) · [DSH 0.1 compatibility](README.md) · [JSON Schema](schema.json)
 
-This local candidate works with Node 22+ and no runtime dependencies. The package name and default DSH export stay unchanged. Hosts own the task, agreement, producer and final decision. No interface executes the producer or blocks another system's completion call.
+Verifier works with Node 22+ and no runtime dependencies. The package name and default DSH export stay unchanged. Hosts own the task, agreement, producer and final decision. No interface executes the producer or blocks another system's completion call.
 
 ## Try it
 

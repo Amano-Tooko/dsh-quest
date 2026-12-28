@@ -72,7 +72,9 @@ Verification is read-only. The host decides whether to submit. To block downstre
 
 [Try the standalone package](plugins/quest-verifier/README.md) · [CLI, JavaScript and MCP](plugins/quest-verifier/CORE.md) · [Audit tool calls and receipts](plugins/quest-verifier/HOST.md)
 
-> **Source preview** · Verifier 0.3.0, guarded writes and host budgets are local candidates. Use Node.js 22+ for Verifier. The host supplies trusted traces, billing data and read-only access to external results. The published Quest 0.15.0 already supports [strict task checks](docs/STRICT-SUCCESS.md).
+> **Quest 0.16.0 · Verifier 0.3.0** · [Try the test integrity demo](https://amano-tooko.github.io/dsh-quest/en/?case=verifier) · [Integration guide](plugins/quest-verifier/SUITE.md)
+>
+> Verifier runs independently on Node.js 22+. A trusted host captures the baseline, traces and receipts and decides when to hand off. Quest handles budgets, recovery and [strict checks](docs/STRICT-SUCCESS.md).
 
 [Host call budgets](docs/TASK-BUDGET.md) · [External effect recovery](docs/EFFECT-RECOVERY.md)
 

@@ -27,7 +27,7 @@ node tools/install-codex.mjs
 
 安装器通过 CLI 添加本地市场 `dsh-quest-local` 和工作流插件 `quest`。插件包含一个 Skill。MCP 单独注册，已有同名配置会原样保留。安装后保留源码目录。如已有配置指向旧副本，请用 `codex mcp get quest` 核对入口是否是本仓库根目录的 `mcp-server.mjs`。
 
-**升级**时先等运行中的任务结束，备份 Quest 数据目录，再更新服务、MCP 桥和源码插件。按原方式重启服务并新开 Codex 会话。0.15.0 配套的 Codex 插件仍为 0.7.0。若未看到新工具参数，请核对 `quest_capabilities` 返回的 `serviceVersion`、`bridgeVersion` 和已安装的插件版本。
+**升级**时先等运行中的任务结束，备份 Quest 数据目录，再更新服务、MCP 桥和源码插件。按原方式重启服务并新开 Codex 会话。0.16.0 配套的 Codex 插件仍为 0.7.0。若未看到新工具参数，请核对 `quest_capabilities` 返回的 `serviceVersion`、`bridgeVersion` 和已安装的插件版本。
 
 使用[严格验收](docs/STRICT-SUCCESS.md)前，请确认 `quest_capabilities` 顶层返回 `strictSuccess: true`，且 `quest_run` 提供布尔参数 `strict_success`。旧桥可能丢弃新参数。可在本机[多智能体工作台](docs/AGENT-HUB.md)按工作区查看主对话、成员和任务。
 

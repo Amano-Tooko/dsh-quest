@@ -1,6 +1,6 @@
 # Quest Verifier
 
-**0.3.0 本地候选** · [独立 API、JSON v1、CLI、Python 与只读 MCP](CORE.zh.md) · [Python 示例](example.py)
+**0.3.0** · [独立 API、JSON v1、CLI、Python 与只读 MCP](CORE.zh.md) · [Python 示例](example.py)
 
 [English](README.md) · 简体中文 · [轨迹与外部回执](HOST.md) · [变更记录](CHANGELOG.md) · [测试与发布](RELEASING.md)
 
@@ -10,10 +10,10 @@
 
 ## 独立运行
 
-把本地候选包放进空目录，运行下面两行。Python 示例依次演示缺产物、缺指标、恰好等于阈值、修正通过及旧轮次失效。
+在空目录中运行下面两行。Python 示例依次演示缺产物、缺指标、恰好等于阈值、修正通过及旧轮次失效。
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.3.0.tgz
+npm install --ignore-scripts dsh-quest-verifier@0.3.0
 python node_modules/dsh-quest-verifier/example.py
 ```
 
@@ -21,7 +21,7 @@ python node_modules/dsh-quest-verifier/example.py
 
 Quest Verifier 面向各类 AI Agent，按预设规则离线核验任务产物、测试结果和数值指标，无需启动 Quest 服务。
 
-**接入方式** · 当前公开版本提供 DSH 插件。适用于其他工作流的 CLI、JavaScript API 和只读 MCP 接口已在本地测试，尚未发布。
+**接入方式** · 可使用 DSH 插件、独立 CLI、JavaScript API 或只读 MCP 接口。[体验验收案例](https://amano-tooko.github.io/dsh-quest/?case=verifier)
 
 ## DSH 插件
 
@@ -29,7 +29,7 @@ Quest Verifier 面向各类 AI Agent，按预设规则离线核验任务产物�
 
 **这是给成员的验收建议。** 蜂巢仍允许成员携带失败报告直接调用 `done`。插件不接管蜂巢，不执行命令，不写文件，不代交任务。需要自动拦住下游时，应由 Quest 自己受控的任务使用其支持的验收策略。
 
-## 本地候选安装
+## 从源码安装
 
 建议用独立的本机 DSH Web 测试配置。要求 Node 22+ 和 DSH 正常的包管理环境。实测 Node 24.23.0、DSH 0.3.0-rc.3。当前按本地包安装，无需市场或 npm 上架。在仓库根目录运行以下命令。
 

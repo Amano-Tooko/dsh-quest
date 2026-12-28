@@ -2,7 +2,7 @@
 
 Versioned independently of dsh-quest-service. Entries describe source milestones and do not imply an npm publication.
 
-## 0.3.0 · local candidate / 本地候选
+## 0.3.0 · 2026-12-28
 
 - Added optional host-enrolled Node test integrity checks including failing cases and a protected source tree. 普通必测名上限提升至 256，宿主基线另支持完整平铺套件。
 - Added offline audits for host-exported tool traces, repeated writes across runs and authoritative external receipts. Added CLI commands `trace` and `effect`. Preserved the v1 begin/verify contract and DSH entry point.

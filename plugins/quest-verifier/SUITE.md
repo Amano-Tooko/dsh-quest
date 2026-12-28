@@ -1,6 +1,6 @@
 # Protecting Node test suites · 保护完整测试套件
 
-A partial list can miss deletions. Even an exact list of names cannot show whether assertions changed. This optional local candidate binds the original full run **including failures**, the test tree, the host's current run and the new independently captured result. It requires a trusted host and a private persistent control directory. Without those, keep results advisory.
+A partial list can miss deletions. Even an exact list of names cannot show whether assertions changed. This optional check binds the original full run **including failures**, the test tree, the host's current run and the new independently captured result. It requires a trusted host and a private persistent control directory. Without those, keep results advisory.
 
 普通 `tests` 支持 1–256 个指定名称，仍允许其他用例存在，不能证明断言保持原样。保护模式在动手修复前登记完整测试，包括失败项。宿主独立保存基线编号，使用同一工作区和受保护的状态目录。原有 DSH 工具不具备登记、批准和采集权限。
 

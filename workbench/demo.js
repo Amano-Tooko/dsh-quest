@@ -115,7 +115,7 @@ function sample(step) {
     clock: now,
     title: '开孔板应力集中分析',
     nodes,
-    service: '0.15.0',
+    service: '0.16.0',
     events: events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-100),
     unread: 0,
     gates: [],
@@ -165,10 +165,10 @@ function renderVerifier() {
     <button data-case="build">${ic('flow')}应用发布流水线</button>
     <button data-case="demo">${ic('layers')}工程仿真实验室</button>
     <button class="on" data-case="verifier">${ic('verify')}Verifier</button>`);
-  set($('#sideFoot'), `<small>Quest Verifier　v0.3.0<br>本地候选版</small>`);
+  set($('#sideFoot'), `<small>Quest Verifier　v0.3.0<br>独立验收</small>`);
   const dark=document.documentElement.dataset.theme==='dark';
   set($('#tools'), `${demoLocale()}<button data-theme-pick="${dark?'light':'dark'}" aria-label="切换主题">${ic(dark?'sun':'moon')}</button>`);
-  set($('#demoBar'), `<span class="row">${ic('layers',16)}<b>候选功能</b> · 合成数据回放</span>
+  set($('#demoBar'), `<span class="row">${ic('layers',16)}<b>交互演示</b> · 合成数据回放</span>
     <button data-scenario="original">${ic('refresh',15)}重置</button>`);
   set($('#heading'), `<h1>测试全绿就能交付吗？</h1>`);
   const cells=Array.from({length:base.total},(_,i)=>i<base.passed?'<i></i>':'<i class="miss"></i>').join('');

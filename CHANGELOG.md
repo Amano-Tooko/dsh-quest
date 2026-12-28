@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## v0.16.0（2026-12-28）
+
+- Quest 为接入的宿主提供预算预留、外部写入回执复核与中断恢复。宿主负责采集可信证据和实际账单。
+- [Quest Verifier 0.3.0](plugins/quest-verifier/README.zh.md) 可独立使用。启用测试完整性保护后，可信宿主在修复前登记测试集和源码，核对本轮结果，再决定是否放行。
+- [手机和桌面交互演示](https://amano-tooko.github.io/dsh-quest/?case=verifier) 回放六种处理方式，无需上传代码。
+
+Quest adds host-managed budget reservations and recovery checks for external writes. Standalone Verifier 0.3.0 supports optional suite baselines, trace and receipt checks. The [interactive demo](https://amano-tooko.github.io/dsh-quest/en/?case=verifier) replays synthetic runs.
+
 ## v0.15.0（2026-12-27）
 
 - [Strict checks](docs/STRICT-SUCCESS.md) are opt-in for plans and single jobs. A missing or invalid metric blocks dependent success steps. Quest distinguishes missing evidence from a measured failure. Existing jobs retain their previous behavior by default.
