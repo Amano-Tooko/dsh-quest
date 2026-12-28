@@ -49,6 +49,7 @@ def test(url):
                 p.on('pageerror', lambda e: errors.append(str(e)))
                 p.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
                 p.on('request', lambda r: requests.append(r.url))
+                p.on('requestfailed', lambda r: errors.append((r.url,r.failure)))
                 p.on('response', lambda r: errors.append(r.status) if r.status >= 400 else None)
                 p.add_init_script("Storage.prototype.getItem=Storage.prototype.setItem=()=>{throw Error('storage access')}")
                 p.route('**/*',lambda r: r.continue_() if r.request.url.startswith(url) else r.abort())
@@ -69,6 +70,7 @@ def test(url):
                 p.wait_for_selector('[data-ready]')
                 assert p.input_value('#ws') == 'verifier'
                 p.reload()
+                assert not errors, (w,h,lang,errors)
                 p.wait_for_selector('.v-gate')
                 tag = str(w) + ('-en' if lang else '-zh')
                 for case, row in cases.items():
@@ -134,6 +136,18 @@ def test(url):
                 assert not errors and all(x.startswith(url) and '/api/' not in x for x in requests), (errors,requests)
                 print('PASS', tag, len(cases), 'scenarios / reset / language / theme / 2 original cases / isolated')
                 p.close()
+        local = b.new_page()
+        errors = []
+        local.on('pageerror', lambda e: errors.append(str(e)))
+        local.on('request', lambda r: errors.append(r.url) if not r.url.startswith(site.as_uri()+'/') else None)
+        local.goto((site/'index.html').as_uri())
+        local.click('.tryVerifier',timeout=4000)
+        local.click('[data-scenario=empty]',timeout=4000)
+        local.click('.locale',timeout=4000)
+        local.wait_for_selector('[data-status=unverified]',timeout=4000)
+        assert local.url.endswith('en/index.html?case=verifier&choice=empty')
+        assert not errors, errors
+        print('PASS local file preview, no server or network')
         b.close()
 
 

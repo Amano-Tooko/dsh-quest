@@ -628,7 +628,8 @@ function demoCase() { return ws === 'demo' ? 'simulation' : ws; }
 function demoLocale() {
   if (!document.documentElement.hasAttribute('data-pages')) return '';
   const en = document.documentElement.lang === 'en';
-  return `<a class="locale" href="${en ? '../' : './en/'}?case=${demoCase()}">${en ? '&#31616;&#20307;&#20013;&#25991;' : 'English'}</a>`;
+  const target=(en ? '../' : './en/') + (location.protocol === 'file:' ? 'index.html' : '');
+  return `<a class="locale" href="${target}?case=${demoCase()}">${en ? '&#31616;&#20307;&#20013;&#25991;' : 'English'}</a>`;
 }
 function render() {
   if (demo && ws === 'verifier') return renderVerifier();

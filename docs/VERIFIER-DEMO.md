@@ -6,6 +6,10 @@ A synthetic **candidate** case in the existing workbench. No public deployment i
 
 ## Local preview · 本地预览
 
+After building, open `_site/index.html` directly in Edge and click **Verifier**. Keep the two locale folders and assets together. The optional server below reproduces the GitHub Pages subpath.
+
+直接用 Edge 打开构建产物中的 `index.html`，点击 **Verifier** 即可离线使用。解压时保留所有文件和英文子目录。下方的临时预览服务仅用于复验 Pages 子路径。
+
 From the repository root with Node.js 24 and Python 3. The preview only serves the static file allowlist on loopback, at a random free port. Press Ctrl+C to stop it. No key, Quest service, DSH, model or phone is involved.
 
 ```sh
