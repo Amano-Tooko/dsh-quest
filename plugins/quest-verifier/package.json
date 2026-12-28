@@ -1,6 +1,6 @@
 {
   "name": "dsh-quest-verifier",
-  "version": "0.4.0-rc.1",
+  "version": "0.4.0",
   "description": "Run-scoped evidence checks for local tools, CLI, MCP and DSH Hive handoffs",
   "type": "module",
   "license": "MIT",

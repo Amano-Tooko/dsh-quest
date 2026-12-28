@@ -16,7 +16,7 @@ npm --prefix plugins/quest-verifier run test:pack --offline
 npm pack ./plugins/quest-verifier --offline --ignore-scripts --json
 ```
 
-Record the exact filename and SHA-256 (PowerShell `Get-FileHash -Algorithm SHA256 -LiteralPath ./dsh-quest-verifier-0.4.0-rc.1.tgz`). Inspect the manifest. Exclude logs, sample runs, test profiles, deployment secrets, server code and native binaries.
+Record the exact filename and SHA-256 (PowerShell `Get-FileHash -Algorithm SHA256 -LiteralPath ./dsh-quest-verifier-0.4.0.tgz`). Inspect the manifest. Exclude logs, sample runs, test profiles, deployment secrets, server code and native binaries.
 
 ## Rule SDK · 自定义规则
 
@@ -30,7 +30,7 @@ With root dependencies installed, set QUEST_VERIFIER_PACKAGE to the absolute pat
 
 ```sh
 node --test tests/quest-verifier-core.mjs tests/quest-verifier.mjs tests/quest-trace-budget.mjs tests/effect-recovery.mjs
-node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.4.0-rc.1.tgz
+node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.4.0.tgz
 node tests/strict-success.mjs
 node examples/07-interruption-recovery/run.mjs
 ```

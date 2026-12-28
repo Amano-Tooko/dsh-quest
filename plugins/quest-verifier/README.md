@@ -1,6 +1,6 @@
 # Quest Verifier
 
-**0.4.0-rc.1 local candidate** · [Custom rule SDK v1](SDK.md) · [Rule directory](../../verifiers/README.md)
+**0.4.0** · [Custom rule SDK v1](SDK.md) · [Rule directory](https://github.com/Amano-Tooko/dsh-quest/tree/main/verifiers)
 
 **0.3.0 compatible** · [Independent API, JSON v1, CLI, Python and read-only MCP](CORE.md) · [Python example](example.py)
 
@@ -16,7 +16,7 @@ Start in an empty directory. This Python example exercises missing files, absent
 
 ```sh
 # Published base features only. For the SDK use the local archive above.
-npm install --ignore-scripts dsh-quest-verifier@0.3.0
+npm install --ignore-scripts dsh-quest-verifier@0.4.0
 python node_modules/dsh-quest-verifier/example.py
 ```
 
@@ -38,7 +38,7 @@ Use a spare **local** DSH web profile with Node 22+ and the usual DSH package ma
 
 ```sh
 npm pack ./plugins/quest-verifier --ignore-scripts
-dsh plugin --profile web add --offline ./dsh-quest-verifier-0.4.0-rc.1.tgz
+dsh plugin --profile web add --offline ./dsh-quest-verifier-0.4.0.tgz
 ```
 
 Select the profile running the DSH member. Start a fresh member after loading that profile. It should offer `quest_verify` alongside existing tools. To remove it, use `dsh plugin --profile web remove dsh-quest-verifier`. Removal leaves your evidence files alone. The profile manager may need an initialized local package cache. No change to dsh-Go or the full Quest plugin is required.
@@ -94,7 +94,7 @@ From the source root set `DSH_CLI` to the installed DSH `lib/bin.js`, and option
 
 ```sh
 node --test tests/quest-verifier.mjs
-node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.4.0-rc.1.tgz
+node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.4.0.tgz
 ```
 
 The second check creates a throwaway DSH profile in `qa/`, uses only loopback and synthetic inputs, and removes the plugin from that profile. It exercises a real local DSH agent and tool pipeline without invoking a model. The upstream in-process fixture simulates participants. No Android testing is implied.

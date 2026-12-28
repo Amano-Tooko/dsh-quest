@@ -72,7 +72,9 @@ Verification is read-only. The host decides whether to submit. To block downstre
 
 [Try the standalone package](plugins/quest-verifier/README.md) · [CLI, JavaScript and MCP](plugins/quest-verifier/CORE.md) · [Audit tool calls and receipts](plugins/quest-verifier/HOST.md)
 
-> **Quest 0.16.0 · Verifier 0.3.0** · [Try the test integrity demo](https://amano-tooko.github.io/dsh-quest/en/?case=verifier) · [Integration guide](plugins/quest-verifier/SUITE.md)
+Use the [JavaScript SDK](plugins/quest-verifier/SDK.md) to register reviewed rules in a trusted host. [Rule directory and author template](verifiers/README.md) · [Daily rainfall](https://amano-tooko.github.io/dsh-quest/rules/?lang=en&choice=rain92) · [Mesh convergence](https://amano-tooko.github.io/dsh-quest/rules/?lang=en&choice=changing)
+
+> **Quest 0.16.0 · Verifier 0.4.0** · [Try the test integrity demo](https://amano-tooko.github.io/dsh-quest/en/?case=verifier) · [Integration guide](plugins/quest-verifier/SUITE.md)
 >
 > Verifier runs independently on Node.js 22+. A trusted host captures the baseline, traces and receipts and decides when to hand off. Quest handles budgets, recovery and [strict checks](docs/STRICT-SUCCESS.md).
 

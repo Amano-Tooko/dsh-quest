@@ -30,3 +30,4 @@ for(const en of [false,true]){
     fs.writeFileSync(path.join(dir,file),source);
   }
 }
+await import('./build-rules.mjs');

@@ -3,7 +3,7 @@
 A synthetic SDK v1 example for Node 22+. Copy both local archives into an empty directory. 在空目录中用两个本地包离线复测，无需求解器或商业软件。
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0-rc.1.tgz ./quest-example-mesh-convergence-1.0.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0.tgz ./quest-example-mesh-convergence-1.0.0.tgz
 node node_modules/quest-example-mesh-convergence/demo.mjs
 ```
 

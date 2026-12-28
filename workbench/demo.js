@@ -165,10 +165,11 @@ function renderVerifier() {
     <button data-case="build">${ic('flow')}应用发布流水线</button>
     <button data-case="demo">${ic('layers')}工程仿真实验室</button>
     <button class="on" data-case="verifier">${ic('verify')}Verifier</button>`);
-  set($('#sideFoot'), `<small>Quest Verifier　v0.3.0<br>独立验收</small>`);
+  set($('#sideFoot'), `<small>Quest Verifier　v0.4.0<br>独立验收</small>`);
   const dark=document.documentElement.dataset.theme==='dark';
   set($('#tools'), `${demoLocale()}<button data-theme-pick="${dark?'light':'dark'}" aria-label="切换主题">${ic(dark?'sun':'moon')}</button>`);
   set($('#demoBar'), `<span class="row">${ic('layers',16)}<b>交互演示</b> · 合成数据回放</span>
+    ${document.documentElement.hasAttribute('data-pages') && location.protocol!=='file:' ? '<a style="color:inherit;text-decoration:underline" href="'+(document.documentElement.lang==='en'?'../rules/?lang=en':'./rules/')+'">规则示例 ↗</a>' : ''}
     <button data-scenario="original">${ic('refresh',15)}重置</button>`);
   set($('#heading'), `<h1>测试全绿就能交付吗？</h1>`);
   const cells=Array.from({length:base.total},(_,i)=>i<base.passed?'<i></i>':'<i class="miss"></i>').join('');

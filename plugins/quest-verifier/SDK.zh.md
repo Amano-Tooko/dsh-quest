@@ -2,11 +2,11 @@
 
 [English](SDK.md) · [内核与 CLI](CORE.zh.md) · [规则目录](https://github.com/Amano-Tooko/dsh-quest/tree/main/verifiers)
 
-本地候选 **0.4.0-rc.1**，使用 Node 22+ 和 ESM，无需常驻服务、网络或额外运行时依赖。由 JavaScript 宿主选择启用。既有 CLI、JSON v1、DSH、MCP 和 core 继续使用原有策略，均未提供外部代码加载入口。
+**0.4.0**，使用 Node 22+ 和 ESM，无需常驻服务、网络或额外运行时依赖。由 JavaScript 宿主选择启用。既有 CLI、JSON v1、DSH、MCP 和 core 继续使用原有策略，均未提供外部代码加载入口。
 
 ## 运行第一条规则
 
-在仓库根目录运行 `npm pack ./plugins/quest-verifier --offline --ignore-scripts`。将生成的包复制到空目录，执行 `npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0-rc.1.tgz`。将下方代码保存为 `check.mjs` 后运行 `node check.mjs`。
+在空目录运行 `npm install --ignore-scripts dsh-quest-verifier@0.4.0`，把下面的代码保存为 `check.mjs`，执行 `node check.mjs`。
 
 ```js
 import {createRuleHost,defineRule} from 'dsh-quest-verifier/sdk';

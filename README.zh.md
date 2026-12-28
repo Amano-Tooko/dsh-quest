@@ -66,7 +66,9 @@ Verifier 只读核查，由接入方决定是否交单。要自动暂停下游�
 
 [独立安装与示例](plugins/quest-verifier/README.zh.md) · [CLI、JavaScript 和 MCP](plugins/quest-verifier/CORE.zh.md) · [核查调用轨迹与外部回执](plugins/quest-verifier/HOST.md)
 
-> **Quest 0.16.0 · Verifier 0.3.0** · [体验测试完整性验收](https://amano-tooko.github.io/dsh-quest/?case=verifier) · [接入指南](plugins/quest-verifier/SUITE.md)
+通过 [JavaScript SDK](plugins/quest-verifier/SDK.zh.md) 在可信宿主中注册已审核的自定义规则。[规则目录与开发模板](verifiers/README.md) · [体验降雨数据验收](https://amano-tooko.github.io/dsh-quest/rules/?lang=zh&choice=rain92) · [体验网格收敛检查](https://amano-tooko.github.io/dsh-quest/rules/?lang=zh&choice=changing)
+
+> **Quest 0.16.0 · Verifier 0.4.0** · [体验测试完整性验收](https://amano-tooko.github.io/dsh-quest/?case=verifier) · [接入指南](plugins/quest-verifier/SUITE.md)
 >
 > Verifier 可独立运行，要求 Node.js 22+。可信宿主提供测试基线、调用记录与外部回执，并决定是否交单。Quest 负责预算、恢复和[严格验收](docs/STRICT-SUCCESS.md)。
 

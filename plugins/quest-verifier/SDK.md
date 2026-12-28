@@ -2,11 +2,11 @@
 
 [简体中文](SDK.zh.md) · [Core and CLI](CORE.md) · [Rule directory](https://github.com/Amano-Tooko/dsh-quest/tree/main/verifiers)
 
-Local candidate **0.4.0-rc.1**, Node 22+, ESM. No service, runtime dependencies or network required. This is an opt-in JavaScript host interface. The existing CLI, JSON v1, DSH, MCP and core entry points keep their policies and expose no third-party code loader.
+**0.4.0**, Node 22+, ESM. No service, runtime dependencies or network required. This is an opt-in JavaScript host interface. The existing CLI, JSON v1, DSH, MCP and core entry points keep their policies and expose no third-party code loader.
 
 ## First rule
 
-Run `npm pack ./plugins/quest-verifier --offline --ignore-scripts` at the repository root. Copy the archive into a clean directory and run `npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0-rc.1.tgz`. Save as `check.mjs` and run `node check.mjs`.
+In an empty directory run `npm install --ignore-scripts dsh-quest-verifier@0.4.0`. Save the example as `check.mjs` and run `node check.mjs`.
 
 ```js
 import {createRuleHost,defineRule} from 'dsh-quest-verifier/sdk';

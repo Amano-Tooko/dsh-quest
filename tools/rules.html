@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:; base-uri 'none'">
+<title>Quest Verifier · SDK</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:900px;padding:24px clamp(16px,5vw,48px);font:16px/1.6 system-ui,sans-serif;color:#e3ecf7;background:#0b1524}
+nav,footer,.tabs,.choices{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}a{color:#70e6d1;text-decoration:none}h1{font-size:clamp(26px,5vw,40px);line-height:1.2;letter-spacing:-.03em;margin:34px 0 12px}
+button{font:inherit;color:inherit;cursor:pointer;background:#152338;border:1px solid #3c526b;border-radius:9px;padding:10px 14px;flex:auto}
+button[aria-pressed=true]{color:#80f2d6;border-color:#52cdb4;background:#103638}
+section{background:#111f32;border:1px solid #344860;border-radius:16px;padding:clamp(14px,3vw,26px);margin:18px 0}
+h2{margin:0;font-size:22px}p,small{color:#b7c8db}small{display:block;margin-top:16px}strong{font-size:30px;color:#63e4bf}
+[data-status=failed] strong{color:#ffa69f}[data-status=unverified] strong{color:#ffd083}
+code{font-size:13px;overflow-wrap:anywhere}footer{font-size:14px}#data{font:600 19px/1.6 monospace;margin:18px 0}
+@media(max-width:560px){body{padding-top:14px}h1{margin-top:20px}.choices button{font-size:14px;padding:10px 8px}.choices{gap:6px}}
+</style>
+<nav><a id="back"></a><b>Verifier 0.4.0</b><a id="lang"></a></nav>
+<h1 id="title"></h1><div class="tabs"><button id="rain"></button><button id="mesh"></button></div>
+<section><h2 id="criterion"></h2><p id="rule"></p><div class="choices"></div></section>
+<section aria-live="polite" id="report"><strong></strong><div id="data"></div><div id="why"></div><small><code></code></small></section>
+<p id="scope"></p><footer><a id="guide"></a><a id="source" href="https://github.com/Amano-Tooko/dsh-quest/tree/main/verifiers"></a></footer>
+<script src="rules.js"></script></html>

@@ -1,4 +1,4 @@
-# Quest Verifier 0.4.0-rc.1 · Host integration
+# Quest Verifier 0.4.0 · Host integration
 
 [简体中文](CORE.zh.md) · [DSH 0.1 compatibility](README.md) · [JSON Schema](schema.json)
 
@@ -9,7 +9,7 @@ Verifier works with Node 22+ and no runtime dependencies. The package name and d
 From the source root run `npm pack ./plugins/quest-verifier --ignore-scripts`. Put the archive in an empty directory, then run the following. The [Python 3 example](example.py) uses a separate process on each call and a disposable workspace. It also checks idempotence and rejection of a superseded run.
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0-rc.1.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0.tgz
 python node_modules/dsh-quest-verifier/example.py
 ```
 

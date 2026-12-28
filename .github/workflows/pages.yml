@@ -5,6 +5,10 @@ on:
     paths:
       - 'workbench/**'
       - 'tools/build-pages.mjs'
+      - 'tools/build-rules.mjs'
+      - 'tools/rules.*'
+      - 'plugins/quest-verifier/sdk.js'
+      - 'verifiers/*/index.js'
       - 'tools/pages-en.json'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

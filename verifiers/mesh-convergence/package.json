@@ -19,7 +19,7 @@
     "demo": "node demo.mjs"
   },
   "peerDependencies": {
-    "dsh-quest-verifier": "^0.4.0-rc.1"
+    "dsh-quest-verifier": "^0.4.0"
   },
   "repository": {
     "type": "git",

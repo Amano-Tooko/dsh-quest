@@ -1,11 +1,11 @@
 # Daily rainfall · 日降雨质量
 
-A local SDK v1 example for Node 22+. Install only the verifier and this archive in an empty directory. Both can be generated with the [offline checks](https://github.com/Amano-Tooko/dsh-quest/tree/main/verifiers) in the candidate checkout. The examples use synthetic observations.
+A local SDK v1 example for Node 22+. Install only the verifier and this archive in an empty directory. Both can be generated with the [offline checks](https://github.com/Amano-Tooko/dsh-quest/tree/main/verifiers) in the repository checkout. The examples use synthetic observations.
 
-在空目录中放入候选版生成的两个本地包。无需服务、账号或数据文件。加上 `--json` 可查看逐轮脱敏回执。
+在空目录中放入从源码生成的两个本地包。无需服务、账号或数据文件。加上 `--json` 可查看逐轮脱敏回执。
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0-rc.1.tgz ./quest-example-daily-rainfall-1.0.0.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0.tgz ./quest-example-daily-rainfall-1.0.0.tgz
 node node_modules/quest-example-daily-rainfall/demo.mjs --json
 ```
 

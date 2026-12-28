@@ -1,4 +1,4 @@
-# Quest Verifier 0.4.0-rc.1 · 宿主接入
+# Quest Verifier 0.4.0 · 宿主接入
 
 [English](CORE.md) · [DSH 兼容说明](README.zh.md) · [JSON Schema](schema.json)
 
@@ -9,7 +9,7 @@ Verifier 支持 Node 22+，无运行时依赖。原包名和 DSH 默认入口保
 在源码根目录执行 `npm pack ./plugins/quest-verifier --ignore-scripts`。把本地包放入空目录，在该目录运行以下命令。[Python 3 示例](example.py) 在临时工作区逐次启动独立进程，也会检查重复复核和旧轮次失效。
 
 ```sh
-npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0-rc.1.tgz
+npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.4.0.tgz
 python node_modules/dsh-quest-verifier/example.py
 ```
 

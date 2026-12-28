@@ -17,7 +17,7 @@ jobs:
     if: >-
       github.repository == 'Amano-Tooko/dsh-quest' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-       (github.event_name == 'release' && !github.event.release.prerelease))
+       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
