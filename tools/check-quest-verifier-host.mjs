@@ -40,7 +40,8 @@ const bundles = () => read(path.join(profile,'package.json')).dsh.profile.bundle
 const relative = path.relative(ws,tgz);
 manage('add','--offline',path.isAbsolute(relative)?tgz:relative);
 assert.equal(bundles().filter(s=>s===pkg).length,1);
-assert.equal(read(path.join(mods,pkg,'package.json')).version,'0.1.0');
+const version=read(path.join(root,'plugins/quest-verifier/package.json')).version;
+assert.equal(read(path.join(mods,pkg,'package.json')).version,version);
 console.log('PASS offline DSH profile install and bundle registration');
 
 const installed=read(path.join(profile,'package.json'));

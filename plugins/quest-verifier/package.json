@@ -1,13 +1,22 @@
 {
   "name": "dsh-quest-verifier",
-  "version": "0.1.0",
-  "description": "Read-only, run-scoped evidence checks for DSH members and Hive handoffs",
+  "version": "0.2.0",
+  "description": "Run-scoped evidence checks for local tools, CLI, MCP and DSH Hive handoffs",
   "type": "module",
   "license": "MIT",
   "main": "./index.js",
-  "exports": { ".": "./index.js", "./package.json": "./package.json" },
+  "exports": {
+    ".": "./index.js",
+    "./core": "./core.js",
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
+  },
+  "bin": { "quest-verifier": "./cli.js" },
   "engines": { "node": ">=22" },
-  "files": ["index.js", "checks.js", "cordis.patch.yml", "README.md", "README.zh.md", "LICENSE"],
+  "files": [
+    "index.js", "core.js", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
+    "cordis.patch.yml", "README.md", "README.zh.md", "CORE.md", "CORE.zh.md", "example.py", "LICENSE"
+  ],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "homepage": "https://github.com/Amano-Tooko/dsh-quest/tree/main/plugins/quest-verifier",
   "repository": {

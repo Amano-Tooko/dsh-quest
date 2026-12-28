@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Quest Verifier v1 envelopes",
+  "oneOf": [{"$ref":"#/definitions/begin"},{"$ref":"#/definitions/verify"},{"$ref":"#/definitions/result"}],
+  "definitions": {
+    "begin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion","task"],
+      "properties": {
+        "schemaVersion": {"const":1},
+        "task": {"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"},
+        "artifact": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}\\.[a-zA-Z]+$",
+          "description": "Single supported basename, no paths or device names."
+        },
+        "tests": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {"type":"string","pattern":"^[a-zA-Z0-9_\\u4e00-\\u9fff][a-zA-Z0-9_ \\u4e00-\\u9fff-]{0,47}$"}
+        },
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[a-zA-Z_][\\w.]{0,30}[ \\t]*(<=?|>=?)[ \\t]*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$"
+          }
+        }
+      },
+      "anyOf": [{"required":["tests"]},{"required":["metrics"]}]
+    },
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion","task","run"],
+      "properties": {
+        "schemaVersion": {"const":1},
+        "task": {"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"},
+        "run": {"type":"string","pattern":"^[a-f0-9]{32}$"}
+      }
+    },
+    "result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion","status","ready","run","folder"],
+          "properties": {
+            "schemaVersion": {"const":1},
+            "status": {"const":"begun"},
+            "ready": {"const":false},
+            "run": {"type":"string","pattern":"^[a-f0-9]{32}$"},
+            "folder": {"type":"string","pattern":"^quest-evidence/[0-9a-f]{32}$"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion","status","ready","run","checks"],
+          "properties": {
+            "schemaVersion": {"const":1},
+            "status": {"const":"passed"},
+            "ready": {"const":true},
+            "run": {"type":"string","pattern":"^[a-f0-9]{32}$"},
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name","state","reason"],
+                "properties": {"name":{"type":"string"},"state":{"const":"passed"},"reason":{"type":"string"}}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion","status","ready","run","checks"],
+          "properties": {
+            "schemaVersion": {"const":1},
+            "status": {"enum":["failed","unverified"]},
+            "ready": {"const":false},
+            "run": {"type":"string","pattern":"^[a-f0-9]{32}$"},
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name","state","reason"],
+                "properties": {"name":{"type":"string"},"state":{"enum":["passed","failed","unverified"]},"reason":{"type":"string"}}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemaVersion","status","ready","code"],
+          "properties": {
+            "schemaVersion": {"const":1},
+            "status": {"const":"error"},
+            "ready": {"const":false},
+            "code": {"type":"string","pattern":"^[A-Z_]+$"}
+          }
+        }
+      ]
+    }
+  }
+}

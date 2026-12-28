@@ -1,5 +1,9 @@
 # Quest Verifier
 
+**0.2.0 本地候选** · [独立 API、JSON v1、CLI、Python 与只读 MCP](CORE.zh.md) · [Python 示例](example.py)
+
+包默认入口保留 DSH 适配。其他宿主可直接导入 `dsh-quest-verifier/core`。下文为 DSH 使用说明。
+
 [English](README.md) · 简体中文
 
 供 [dsh-Go 蜂巢](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/design/agent-hive.md) 的 DSH 成员在交单前核对本轮产物、测试和数值指标。只注册一个只读工具 `quest_verify`，检查过程离线运行，无需启动 Quest 服务、填写令牌或安装完整版插件。
@@ -12,7 +16,7 @@
 
 ```sh
 npm pack ./plugins/quest-verifier --ignore-scripts
-dsh plugin --profile web add --offline ./dsh-quest-verifier-0.1.0.tgz
+dsh plugin --profile web add --offline ./dsh-quest-verifier-0.2.0.tgz
 ```
 
 选择实际承载 DSH 成员的 profile。加载该配置后新开成员，确认工具列表有 `quest_verify`。本地包管理器可能需要预先准备缓存。卸载用 `dsh plugin --profile web remove dsh-quest-verifier`，不会清理你的验收资料。无需修改 dsh-Go 或完整版 Quest。
@@ -68,7 +72,7 @@ node -e "const fs=require('node:fs'),p='FOLDER',v=(0.7-0.5)**2; fs.mkdirSync(p,{
 
 ```sh
 node --test tests/quest-verifier.mjs
-node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.1.0.tgz
+node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.2.0.tgz
 ```
 
 第二项在 `qa/` 内新建临时 DSH 配置，使用回环地址和合成输入，结束时从临时配置卸载。使用真实 DSH 会话和工具管线，不调用模型。蜂巢采用上游进程内夹具模拟参与者，未覆盖 Android 真机。
