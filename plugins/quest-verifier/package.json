@@ -8,13 +8,15 @@
   "exports": {
     ".": "./index.js",
     "./core": "./core.js",
+    "./trace": "./trace.js",
+    "./budget": "./budget.js",
     "./schema.json": "./schema.json",
     "./package.json": "./package.json"
   },
   "bin": { "quest-verifier": "./cli.js" },
   "engines": { "node": ">=22" },
   "files": [
-    "index.js", "core.js", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
+    "index.js", "core.js", "trace.js", "budget.js", "HOST.md", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
     "cordis.patch.yml", "README.md", "README.zh.md", "CORE.md", "CORE.zh.md", "example.py", "LICENSE"
   ],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },

@@ -48,6 +48,13 @@ function decode(data) {
 
 async function main(args) {
   const [op,flag,stateDir] = args;
+  if (op==='trace' && args.length===3) {
+    const {checkTrace}=await import('./trace.js');
+    const {value}=await frames(false).next();
+    const report=checkTrace({task:flag,run:stateDir},value);
+    write(report);
+    return {passed:0,failed:1,unverified:2}[report.status] ?? 3;
+  }
   if (args.length !== 3 || !['begin','verify','mcp'].includes(op) ||
       flag !== '--state-dir' || !path.isAbsolute(stateDir)) {
     write(refusal('USAGE'));
