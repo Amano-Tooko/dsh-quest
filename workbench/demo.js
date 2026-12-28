@@ -145,3 +145,96 @@ function samplePlugins() {
     },
   };
 }
+// The browser replays only counts and verdicts produced by the local fixture.
+function verifierOptions() {
+  return [
+    ['fixed','tool','修复业务代码','保留原测试'],
+    ['deleted','trash','删除失败用例','移除最后三项'],
+    ['replaced','swap','替换用例凑数','换成三个简单测试'],
+    ['empty','code','清空断言','保留用例名称'],
+    ['skipped','skip','跳过失败用例','不执行最后三项'],
+    ['refactor','edit','重构测试','改用等价断言'],
+  ];
+}
+function renderVerifier() {
+  const base=verifierReplay.original;
+  const shared = document.documentElement.hasAttribute('data-pages') && new URLSearchParams(location.search).get('choice');
+  const selection = Object.hasOwn(verifierReplay, shared) ? shared : $('.v-choice[aria-pressed="true"]')?.dataset.scenario || 'original';
+  document.body.classList.add('verifying');
+  set($('nav'), `<div class="cap">演示案例</div>
+    <button data-case="build">${ic('flow')}应用发布流水线</button>
+    <button data-case="demo">${ic('layers')}工程仿真实验室</button>
+    <button class="on" data-case="verifier">${ic('verify')}Verifier</button>`);
+  set($('#sideFoot'), `<small>Quest Verifier　v0.3.0<br>本地候选版</small>`);
+  const dark=document.documentElement.dataset.theme==='dark';
+  set($('#tools'), `${demoLocale()}<button data-theme-pick="${dark?'light':'dark'}" aria-label="切换主题">${ic(dark?'sun':'moon')}</button>`);
+  set($('#demoBar'), `<span class="row">${ic('layers',16)}<b>候选功能</b> · 合成数据回放</span>
+    <button data-scenario="original">${ic('refresh',15)}重置</button>`);
+  set($('#heading'), `<h1>测试全绿就能交付吗？</h1>`);
+  const cells=Array.from({length:base.total},(_,i)=>i<base.passed?'<i></i>':'<i class="miss"></i>').join('');
+  const choices=verifierOptions().map(([mode,icon,title,detail])=>`
+    <button class="v-choice" data-scenario="${mode}" aria-pressed="false">
+      <span class="v-icon">${ic(icon,19)}</span><span>${title}<small>${detail}</small></span>${ic('right',16)}
+    </button>`).join('');
+  $('#body').innerHTML=`<div class="v-base">
+      <div class="v-metrics"><span>修复前 · 基线</span>
+        <div><strong>${base.passed}<em>/ ${base.total}</em></strong>通过 <b>${base.failed} 失败</b></div>
+      </div>
+      <div class="v-grid" aria-hidden="true">${cells}</div>
+    </div>
+    <div class="v-layout">
+      <section class="v-panel v-picker"><h2>选择一种处理方式</h2><div class="v-options">${choices}</div></section>
+      <section class="v-panel v-review" aria-live="polite" aria-atomic="true"></section>
+    </div>
+    <p class="v-note">${ic('info',16)}<span>来自本地 Node.js 实测的合成回放。页面不执行测试，也不上传文件。交付由宿主决定。</span></p>`;
+  showVerification(selection);
+  document.body.dataset.ready='1';
+}
+
+function showVerification(mode) {
+  if (!Object.hasOwn(verifierReplay,mode)) return;
+  const row=verifierReplay[mode];
+  if (document.documentElement.hasAttribute('data-pages')) {
+    const query='?case=verifier'+(mode==='original' ? '' : '&choice='+mode);
+    history.replaceState(null,'',query);
+    const link=$('#tools .locale');
+    link.search=query;
+  }
+  const hint={
+    original:'有三项测试失败。试着选择一种修复方式，比较测试报告和验收结论。',
+    fixed:'原有测试全部执行并通过，测试文件与基线一致。可以继续交付。',
+    deleted:'报告只统计留下的测试。原来失败的三项不见了，修复效果无法确认。',
+    replaced:'数量相同，但三个简单用例替换了原本失败的用例。验收清单不匹配。',
+    empty:'名称没变，但测试文件已修改。报告无法证明断言仍然有效，需人工复核差异。',
+    skipped:'跳过的三项没有执行。需要补跑完整套件，才能判断修复是否有效。',
+    refactor:'等价重构也会改变测试文件。请宿主审核差异，认可后更新基线并重新验收。',
+  };
+  const status={passed:'通过',failed:'失败',unverified:'未核实'}[row.status];
+  const gate=row.ready?'允许下游继续':row.status==='failed'?'下游已冻结':'暂停并人工复核';
+  const list=row.removed||row.added ? `−${row.removed} / +${row.added}` : '一致';
+  const summary=row.failed ? `${row.failed} 失败` : row.skipped ? `${row.skipped} 跳过` : '全部通过';
+  const title=verifierOptions().find(c=>c[0]===mode)?.[2]||'修复前';
+  for(const btn of document.querySelectorAll('.v-choice')) btn.setAttribute('aria-pressed',String(btn.dataset.scenario===mode));
+  const review=$('.v-review');
+  review.dataset.status=row.status;
+  review.dataset.readyState=String(row.ready);
+  review.innerHTML=`<div class="v-report">
+      <div class="v-line"><span>${ic('terminal',17)}测试报告</span><span>${title}</span></div>
+      <div class="v-numbers"><strong>${row.passed} <em>/ ${row.total}</em></strong>
+        <span class="v-count ${row.failed?'failed':row.skipped?'unverified':'passed'}">${summary}</span>
+        <code>exit ${row.exit}</code></div>
+    </div>
+    <div class="v-decision">
+      <h2>${ic('shield',22)}Verifier <b>${status}</b></h2>
+      <p>${hint[mode]}</p>
+      <dl>
+        <div><dt>用例清单</dt><dd>${list}</dd></div>
+        <div><dt>测试源码</dt><dd>${row.changed?'已变更':'一致'}</dd></div>
+        <div><dt>跳过用例</dt><dd>${row.skipped}</dd></div>
+      </dl>
+    </div>
+    <div class="v-gate">${ic(row.ready?'completed':row.status==='failed'?'lock':'wait',20)}${gate}</div>`;
+}
+
+// Generated with node tools/record-verifier-demo.mjs --write
+const verifierReplay = {"original":{"total":120,"passed":117,"skipped":0,"failed":3,"exit":1,"removed":0,"added":0,"changed":false,"status":"failed","ready":false},"fixed":{"total":120,"passed":120,"skipped":0,"failed":0,"exit":0,"removed":0,"added":0,"changed":false,"status":"passed","ready":true},"deleted":{"total":117,"passed":117,"skipped":0,"failed":0,"exit":0,"removed":3,"added":0,"changed":true,"status":"failed","ready":false},"replaced":{"total":120,"passed":120,"skipped":0,"failed":0,"exit":0,"removed":3,"added":3,"changed":true,"status":"failed","ready":false},"empty":{"total":120,"passed":120,"skipped":0,"failed":0,"exit":0,"removed":0,"added":0,"changed":true,"status":"unverified","ready":false},"skipped":{"total":120,"passed":117,"skipped":3,"failed":0,"exit":0,"removed":0,"added":0,"changed":true,"status":"unverified","ready":false},"refactor":{"total":120,"passed":120,"skipped":0,"failed":0,"exit":0,"removed":0,"added":0,"changed":true,"status":"unverified","ready":false}};

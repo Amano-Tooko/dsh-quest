@@ -1011,3 +1011,185 @@ pre {
 .jump{border:1px solid var(--line);width:66px;padding:4px 6px;border-radius:6px;background:var(--soft)}
 @media(min-width:1181px){body{background:linear-gradient(to right,#101f38 var(--side),var(--bg) var(--side))}}
 @media(max-width:600px){.chart text{font-size:15px}}
+
+/* The verifier case shares the workbench shell, theme and case switcher. */
+#demoBar .tryVerifier {
+  background:var(--ok); color:var(--card); font-weight:650; padding:6px 10px;
+}
+.verifying .find { display:none }
+.verifying #tools { margin-left:auto }
+.verifying #tools button,.verifying .locale { min-height:44px; min-width:44px }
+.verifying .locale { color:var(--ok) }
+.verifying .workspace { max-width:65% }
+.verifying #ws { min-height:44px }
+.verifying main { max-width:1160px }
+.verifying #demoBar:not(:empty) {
+  justify-content:space-between; padding:0; margin-bottom:4px; background:none;
+  border:0; font-size:13px; min-height:44px;
+}
+.verifying #demoBar button { min-height:44px; padding:6px 12px; color:var(--ink); font-weight:600 }
+.verifying #heading {margin-bottom:20px}
+.verifying h1 { font-size:clamp(24px,2.2vw,33px); line-height:1.25;letter-spacing:-.025em }
+.v-base {
+  display:flex; justify-content:space-between; align-items:center; gap:24px;
+  color:#fff; padding:24px 32px; background:linear-gradient(110deg,#102440,#153750);
+  border-radius:16px; margin-bottom:20px;
+}
+.v-metrics { font-size:14px; font-weight:500; color:#c1d1e5; flex:none }
+.v-metrics div,.v-line,.v-line span,.v-numbers,.v-gate,.v-review h2,.v-note,.v-choice,.v-icon {
+  display:flex;align-items:center;gap:9px
+}
+.v-metrics div { margin-top:8px }
+.v-metrics strong,.v-numbers strong { font-size:36px;font-weight:700;letter-spacing:-1.3px;line-height:1.2 }
+.v-metrics strong {color:#55ebcc}
+.v-metrics em,.v-numbers em { font-size:20px;font-style:normal;font-weight:500;letter-spacing:0 }
+.v-metrics em { margin-left:6px; color:#eaedf7 }
+.v-metrics b {
+  display:inline-flex; align-items:center; gap:6px;
+  margin-left:12px; padding:3px 10px; border-radius:6px; background:#ffffff12;
+  font-size:13px; color:#ffb5ad;
+}
+.v-metrics b:before {content:'';width:7px;height:7px;border-radius:50%;background:#ff887c}
+.v-grid { display:grid; grid-template-columns:repeat(24,1fr); gap:4px; width:min(49%,472px) }
+.v-grid i { background:#47d6bb;height:11px;border-radius:2px }
+.v-grid .miss { background:#ff8c80 }
+.v-layout { display:grid;grid-template-columns:minmax(310px, 39fr) 61fr; gap:20px;align-items:stretch }
+.v-panel { min-width:0; border-radius:15px; background:var(--card); border:1px solid var(--line) }
+.v-picker { padding:20px 16px 14px }
+.v-picker h2 { margin:0 8px 10px }
+.v-options { display:grid;gap:3px }
+.v-choice {
+  text-align:left; justify-content:start; gap:13px; padding:9px 10px; border:1px solid transparent;
+  font-weight:620; border-radius:10px; line-height:1.35;
+}
+.v-choice>svg { margin-left:auto; color:var(--mut) }
+.v-choice small { display:block;margin-top:2px; font-weight:400 }
+.v-icon { border-radius:9px; width:34px; height:34px; justify-content:center; background:var(--bg); color:var(--sub) }
+.v-choice[aria-pressed=true] {
+  color:var(--ok); border-color:var(--ok); background:color-mix(in srgb,var(--ok) 7%,var(--card))
+}
+.v-choice[aria-pressed=true] .v-icon { background:var(--ok); color:var(--card) }
+.v-choice[aria-pressed=true]>svg { color:var(--ok) }
+.v-review { display:flex; flex-direction:column; padding:24px 28px; --tone:var(--bad) }
+.v-review[data-status=passed] { --tone:var(--ok) }
+.v-review[data-status=unverified] { --tone:var(--warn) }
+.v-line { justify-content:space-between; font-size:13px; color:var(--sub) }
+.v-line span:first-child {color:var(--ink);font-weight:600;font-size:15px}
+.v-report {border-bottom:1px solid var(--line);padding-bottom:20px}
+.v-numbers { margin-top:12px;gap:14px }
+.v-numbers em {color:var(--sub)}
+.v-numbers code {margin-left:auto;color:var(--sub);padding:3px 8px;border-radius:6px;background:var(--soft);font-size:13px}
+.v-count { font-weight:600; color:var(--ok) }
+.v-count.failed { color:var(--bad) }
+.v-count.unverified { color:var(--warn) }
+.v-decision { padding:21px 0 18px }
+.v-decision h2 {font-size:19px}
+.v-decision h2 svg {color:var(--ok)}
+.v-decision b,.v-gate {color:var(--tone); background:color-mix(in srgb,var(--tone) 8%,var(--card))}
+.v-decision b {font-size:13px;border-radius:6px;padding:3px 10px}
+.v-decision p { color:var(--sub); font-size:15px; margin:12px 0 20px; min-height:3.1em; line-height:1.6 }
+.v-decision dl { display:grid;grid-template-columns:repeat(3,1fr);margin:0;gap:12px }
+.v-decision dl div+div {padding-left:18px; border-left:1px solid var(--line) }
+.v-decision dt {font-size:13px;color:var(--sub)}
+.v-decision dd {font-size:16px;font-weight:630;margin:4px 0 0}
+.v-gate {font-weight:640;border-radius:9px; padding:13px 16px; margin-top:auto}
+.v-note { justify-content:center; font-size:13px; color:var(--sub);margin:16px 0 }
+@media(max-height:820px) and (min-width:761px) {
+  .verifying main {padding-top:6px;padding-bottom:8px}
+  .verifying #heading,.v-base {margin-bottom:14px}
+  .v-base {padding-block:16px}
+  .v-picker {padding:14px 12px 10px}
+  .v-choice {padding-block:6px}
+  .v-review {padding:18px 22px}
+  .v-decision {padding:14px 0}
+  .v-decision p {margin:8px 0 12px}
+  .v-report {padding-bottom:14px}
+  .v-note {margin:10px 0}
+}
+@media(max-width:760px) {
+  .v-layout {grid-template-columns:1fr;gap:12px}
+  .v-base {padding:16px;gap:10px}
+  .v-picker {padding:12px}
+  .v-options {grid-template-columns:repeat(3,1fr);gap:6px}
+  .v-choice {justify-content:center; background:var(--soft);border-color:var(--line); padding:7px;gap:5px;min-height:46px;font-size:13px}
+  .v-choice>svg,.v-choice small { display:none }
+  .v-picker h2 {font-size:14px;margin:0 0 8px}
+  .v-icon {background:transparent;width:20px;height:20px}
+  .v-choice[aria-pressed=true] .v-icon {background:transparent;color:inherit}
+  .v-review {padding:16px}
+  .v-line span:first-child {font-size:14px}
+  .v-numbers {gap:10px;margin-top:6px}
+  .v-numbers strong,.v-metrics strong {font-size:26px}
+  .v-metrics em,.v-numbers em {font-size:16px}
+  .v-numbers code {font-size:12px}
+  .v-report {padding-bottom:10px}
+  .v-decision {padding:12px 0}
+  .v-decision p {margin:6px 0 10px;font-size:14px;min-height:0}
+  .v-decision h2 {font-size:16px}
+  .v-decision dl {gap:6px}
+  .v-decision dt {font-size:12px}
+  .v-decision dd {font-size:14px;margin-top:2px}
+  .v-decision dl div+div {padding-left:10px}
+  .v-gate {padding:10px 12px}
+  .v-note {font-size:12px;margin:12px 2px;align-items:start}
+  .verifying #heading,.v-base {margin-bottom:12px}
+  .verifying #heading h1 {font-size:22px}
+  .verifying header {padding-block:3px}
+  .verifying main {padding-top:0;padding-bottom:8px}
+  .verifying #demoBar:not(:empty) {font-size:12px;gap:2px}
+  .verifying #demoBar button {padding:6px}
+  .verifying #toggle {width:40px;height:44px}
+  .verifying .workspace {gap:4px}
+  .verifying .workspace select {max-width:calc(100% - 22px)}
+  .verifying #tools {gap:2px}
+  .v-metrics {font-size:12px}
+  .v-metrics div {gap:5px;margin-top:2px}
+  .v-metrics b {font-size:12px;margin-left:3px;padding:1px 4px}
+  .v-grid {gap:2px;grid-template-columns:repeat(15,1fr)}
+  .v-grid i {height:5px;border-radius:1px}
+}
+@media(max-width:560px) {
+  .v-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .v-choice {justify-content:start;padding:7px 9px}
+  .v-base {padding:11px 12px}
+  .v-layout {gap:9px}
+  .v-picker,.v-review {padding:11px 12px}
+  .verifying #tools .locale {padding-inline:3px;font-size:13px}
+}
+@media(max-width:389px) {
+  .v-choice {padding-inline:5px;font-size:12px}
+  .v-choice .v-icon {width:16px}
+  .v-choice .v-icon svg {width:16px}
+  .v-grid {gap:1.5px}
+  .v-numbers {font-size:12px}
+  .verifying #tools button {width:38px;min-width:38px}
+}
+#demoBar .step { margin-right:auto }
+.v-choice { -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+.v-gate { scroll-margin-bottom:12px }
+.verifying .v-choice[aria-pressed=true] {background:color-mix(in srgb,var(--ok) 10%,var(--card))}
+.verifying .v-choice[aria-pressed=true] small { color:var(--ink) }
+@media (max-width:980px) and (max-height:500px) and (min-width:600px) {
+  .verifying header {position:static;height:48px;padding-block:0}
+  .verifying main {padding-block:0}
+  .verifying #heading { margin-bottom:8px }
+  .verifying #heading h1 { font-size:21px }
+  .v-base { padding:10px 18px; margin-bottom:10px }
+  .v-metrics div { margin-top:0 }
+  .v-metrics strong {font-size:24px}
+  .v-grid { grid-template-columns:repeat(24,1fr);gap:3px }
+  .v-grid i {height:8px}
+  .v-layout { grid-template-columns: minmax(210px,36fr) 64fr; gap:12px }
+  .v-picker,.v-review {padding:10px 14px}
+  .v-options {grid-template-columns:1fr;gap:2px}
+  .v-picker h2 {font-size:14px;margin-bottom:3px}
+  .v-choice { min-height:44px; padding:2px 8px; justify-content:flex-start; gap:8px }
+  .v-choice small { display:none }
+  .v-icon { width:26px;height:26px }
+  .v-numbers { margin-top:5px }
+  .v-numbers strong {font-size:25px}
+  .v-report {padding-bottom:8px}
+  .v-decision {padding:10px 0}
+  .v-decision p {font-size:14px;margin:6px 0 10px}
+  .v-gate { padding:9px 12px }
+}

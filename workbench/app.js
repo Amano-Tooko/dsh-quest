@@ -6,6 +6,17 @@ const $ = (s) => document.querySelector(s),
       (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m],
     );
 const icons = {
+  tool:'M14 7l3 3 4-4a6 6 0 01-7.5 7.5L6 21a2.1 2.1 0 01-3-3l7.5-7.5A6 6 0 0118 3z',
+  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4 0v-7',
+  swap:'M4 8h16l-4-4m4 12H4l4 4',
+  code:'M7 6l-6 6 6 6m10-12 6 6-6 6M14 4l-4 16',
+  skip:'M5 5l11 7-11 7zM19 5v14',
+  edit:'M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4',
+  info:'M3 12a9 9 0 1018 0 9 9 0 10-18 0M12 11v5M12 8v.2',
+  lock:'M5 10h14v11H5zM8 10V7a4 4 0 018 0v3M12 14v3',
+  shield:'M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6',
+  moon:'M21 13a9 9 0 11-10-10 7 7 0 0010 10z',
+  sun:'M8 12a4 4 0 108 0 4 4 0 10-8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
   home: 'M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z',
   tasks: 'M4 6l2 2 3-4M12 6h9M4 13l2 2 3-4M12 13h9M4 20h5M12 20h9',
   flow: 'M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3M12 12v6h3',
@@ -87,7 +98,7 @@ let view = 'home',
   plugins = {},
   connected = false;
 let token = demo ? '' : params.get('token') || localStorage.getItem('questTok') || '',
-  ws = demo ? (params.get('case') === 'build' ? 'build' : 'demo') : params.get('ws') || '',
+  ws = demo ? (['build','verifier'].includes(params.get('case')) ? params.get('case') : 'demo') : params.get('ws') || '',
   controller,
   seq = 0;
 let theme = demo ? 'light' : localStorage.getItem('questTheme') || 'auto';
@@ -613,7 +624,14 @@ function set(el, html) {
   el._html = html;
   el.dataset.page = view;
 }
+function demoCase() { return ws === 'demo' ? 'simulation' : ws; }
+function demoLocale() {
+  if (!document.documentElement.hasAttribute('data-pages')) return '';
+  const en = document.documentElement.lang === 'en';
+  return `<a class="locale" href="${en ? '../' : './en/'}?case=${demoCase()}">${en ? '&#31616;&#20307;&#20013;&#25991;' : 'English'}</a>`;
+}
 function render() {
+  if (demo && ws === 'verifier') return renderVerifier();
   const run = nodes.filter((n) => n.status === 'running').length;
   const alerts = nodes.filter(issue).length + (data.gates?.length || 0) + (data.approvals || 0);
   const nav = Object.entries(pages)
@@ -637,7 +655,7 @@ function render() {
   if (demo)
     set(
       $('#demoBar'),
-      `<span class="row">${ic('layers', 16)} <b>演示模式</b> · 模拟数据</span><span class="step">${step + 1} / 7　${[ws === 'build' ? '准备构建环境' : '启动建模', '并行派发', '多任务运行', '验收失败 · 下游冻结', '修复并重试', '恢复验收', ws === 'build' ? '打包交付' : '交付报告'][step]}</span>${button('play', playing ? '暂停' : '播放', playing ? 'pause' : 'play', '')}${button('advance', '下一步', 'right', '')}${button('restart', '重播', 'refresh', '')}`,
+      `<span class="row">${ic('layers', 16)} <b>演示模式</b> · 模拟数据</span>${demoLocale()}<button class="tryVerifier" data-case="verifier">${ic('verify',15)}Verifier ${ic('right',14)}</button><span class="step">${step + 1} / 7　${[ws === 'build' ? '准备构建环境' : '启动建模', '并行派发', '多任务运行', '验收失败 · 下游冻结', '修复并重试', '恢复验收', ws === 'build' ? '打包交付' : '交付报告'][step]}</span>${button('play', playing ? '暂停' : '播放', playing ? 'pause' : 'play', '')}${button('advance', '下一步', 'right', '')}${button('restart', '重播', 'refresh', '')}`,
     );
   const desc = {
     home: '当前工作区 · 实时任务与执行动态',
@@ -717,6 +735,11 @@ function install(d) {
 function demoStep(next) {
   step = next;
   clearTimeout(timer);
+  if (ws === 'verifier') {
+    playing = false;
+    renderVerifier();
+    return;
+  }
   plugins = samplePlugins();
   if (step === 6) playing = false;
   const sim = sample(next);
@@ -819,7 +842,7 @@ function workspaceOptions(pinned) {
 }
 async function start() {
   if (demo) {
-    $('#ws').innerHTML = '<option value="demo">工程仿真实验室</option><option value="build">应用发布流水线</option>';
+    $('#ws').innerHTML = '<option value="demo">工程仿真实验室</option><option value="build">应用发布流水线</option><option value="verifier">Quest Verifier</option>';
     $('#ws').value = ws;
     demoStep(step);
     return;
@@ -935,6 +958,18 @@ document.addEventListener('click', (e) => {
     return;
   }
   const d = b.dataset;
+  if (demo && d.case) {
+    $('#ws').value = d.case;
+    $('#ws').onchange();
+    return;
+  }
+  if (demo && ws === 'verifier' && d.scenario) {
+    showVerification(d.scenario);
+    if (d.scenario === 'original') window.scrollTo(0,0);
+    else if ($('.v-gate').getBoundingClientRect().bottom > innerHeight)
+      $('.v-gate').scrollIntoView({block:'nearest'});
+    return;
+  }
   if (!demo && d.act === 'hub') return location.assign('./hub.html');
   if (d.view) return navigate(d.view);
   if (d.filter) return navigate('tasks', d.filter);
@@ -1024,9 +1059,16 @@ $('#ws').onchange = () => {
   if (demo) {
     $('#drawer').close();
     playing = false;
-    if (document.querySelector('.locale')) {
-      history.replaceState(null, '', '?case=' + (ws === 'build' ? 'build' : 'simulation'));
+    if (document.documentElement.hasAttribute('data-pages')) {
+      history.replaceState(null, '', '?case=' + demoCase());
+    } else if (location.protocol !== 'file:') {
+      history.replaceState(null, '', '?demo=1&case=' + demoCase());
     }
+    document.body.classList.remove('menu','verifying');
+    $('#body').dataset.page = '';
+    $('#body')._html = null;
+    view = 'home';
+    window.scrollTo(0,0);
     $('#search').value = '';
     filter = 'all'; page = 0;
     demoStep(step);
