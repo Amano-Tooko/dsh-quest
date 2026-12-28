@@ -2,6 +2,12 @@
 
 [English](README.md) · 简体中文
 
+Quest Verifier 面向各类 AI Agent，按预设规则离线核验任务产物、测试结果和数值指标，无需启动 Quest 服务。
+
+**接入方式** · 当前公开版本提供 DSH 插件。适用于其他工作流的 CLI、JavaScript API 和只读 MCP 接口已在本地测试，尚未发布。
+
+## DSH 插件
+
 供 [dsh-Go 蜂巢](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/design/agent-hive.md) 的 DSH 成员在交单前核对本轮产物、测试和数值指标。只注册一个只读工具 `quest_verify`，检查过程离线运行，无需启动 Quest 服务、填写令牌或安装完整版插件。
 
 **这是给成员的验收建议。** 蜂巢仍允许成员携带失败报告直接调用 `done`。插件不接管蜂巢，不执行命令，不写文件，不代交任务。需要自动拦住下游时，应由 Quest 自己受控的任务使用其支持的验收策略。

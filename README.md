@@ -56,7 +56,7 @@
 | [Workflow](PLAN-TEMPLATE.md) | Run independent jobs in parallel. Start training only after the simulation data passes its checks. |
 | [Teams](#codex-team) | Assign workers and a read-only reviewer. Follow each task back to the chat that requested it. |
 | [Workbench](#demo) | Inspect jobs, logs and receipts by workspace. Open a frozen task to see which dependency failed. |
-| [**Verifier**](#quest-verifier) | Check files, test results and metrics offline in DSH without running the Quest service. |
+| [**Verifier**](#quest-verifier) | Check agent outputs, test results and metrics offline without running the Quest service. |
 | [Recovery](docs/GUIDE.md) | Hold dependent tasks when a check fails. With automatic repair enabled, rerun the failed node and check it again. |
 | [Repair budget](docs/GUIDE.md) | Set `fix_budget` to cap repair attempts per node and hand the task back to a human when the limit is reached. |
 
@@ -64,11 +64,11 @@
 
 ## Quest Verifier
 
-Already using DSH? Install Verifier from source to check the evidence before a handoff. For example, a training job exits cleanly with a target of `val_loss < 0.1`. A value of `0.08` **passes**, `0.10` **fails**, and a missing measurement stays **unverified**.
+Quest Verifier is designed for AI agents across frameworks. It checks evidence from the current run against your acceptance criteria. For example, a training job exits cleanly with a target of `val_loss < 0.1`. A value of `0.08` **passes**, `0.10` **fails**, and a missing measurement stays **unverified**.
 
-The plugin is read-only. The host decides whether to submit. To block downstream tasks automatically, enable strict checks in a Quest plan.
+Verification is read-only. The host decides whether to submit. To block downstream tasks automatically, enable strict checks in a Quest plan.
 
-[Standalone installation and example](plugins/quest-verifier/README.md) · [Strict checks in Quest](docs/STRICT-SUCCESS.md)
+[DSH plugin installation and example](plugins/quest-verifier/README.md) · [Strict checks in Quest](docs/STRICT-SUCCESS.md)
 
 <a id="codex-team"></a>
 

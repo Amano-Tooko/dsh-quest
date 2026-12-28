@@ -50,7 +50,7 @@
 | [任务编排](PLAN-TEMPLATE.md) | 并行运行独立任务。比如先跑多个仿真工况，数据验收通过后再启动训练。 |
 | [团队协作](#codex-team) | 为开发和只读审核分配不同权限，将每个任务的回执送回派单对话。 |
 | [工作台](#demo) | 按工作区查看任务、日志和回执。节点被冻结时，查看哪个上游依赖出了问题。 |
-| [**独立验收**](#quest-verifier) | 用 DSH 插件离线核对本轮产物、测试结果和数值指标，无需启动 Quest 服务。 |
+| [**独立验收**](#quest-verifier) | 离线核验 AI Agent 提交的产物、测试结果和数值指标，无需启动 Quest 服务。 |
 | [故障恢复](docs/GUIDE.md) | 暂停依赖失败结果的任务。启用自动修复后，重新运行失败节点并再次验收。 |
 | [修复预算](docs/GUIDE.md) | 用 `fix_budget` 限制节点的自动修复次数，达到上限后交给人工处理。 |
 
@@ -58,11 +58,11 @@
 
 ## Quest Verifier
 
-已有自己的 DSH 工作流？可以从源码单独安装 Verifier，在交单前检查本轮证据。比如训练程序正常退出，验收条件是 `val_loss < 0.1`。测得 `0.08` 则**通过**，测得 `0.10` 则**失败**，缺少指标则**未核实**。
+Quest Verifier 面向各类 AI Agent，依据本轮执行证据判断任务是否达标。以模型训练为例，程序正常退出，验收条件是 `val_loss < 0.1`。测得 `0.08` 则**通过**，测得 `0.10` 则**失败**，缺少指标则**未核实**。
 
-插件只读核查，由接入方决定是否交单。要自动暂停下游任务，可在 Quest 计划中启用严格验收。
+Verifier 只读核查，由接入方决定是否交单。要自动暂停下游任务，可在 Quest 计划中启用严格验收。
 
-[独立安装与示例](plugins/quest-verifier/README.zh.md) · [Quest 严格验收](docs/STRICT-SUCCESS.md)
+[DSH 插件安装与示例](plugins/quest-verifier/README.zh.md) · [Quest 严格验收](docs/STRICT-SUCCESS.md)
 
 <a id="codex-team"></a>
 
