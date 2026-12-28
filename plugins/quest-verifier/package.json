@@ -8,6 +8,7 @@
   "exports": {
     ".": "./index.js",
     "./core": "./core.js",
+    "./suite": "./suite.js",
     "./trace": "./trace.js",
     "./effect": "./effect.mjs",
     "./schema.json": "./schema.json",
@@ -15,12 +16,12 @@
   },
   "bin": { "quest-verifier": "./cli.js" },
   "scripts": {
-    "test": "node --test test/trace.mjs test/standalone.mjs",
+    "test": "node --test test/trace.mjs test/standalone.mjs test/suite.mjs",
     "test:pack": "node scripts/packed.mjs"
   },
   "engines": { "node": ">=22" },
   "files": [
-    "index.js", "core.js", "trace.js", "effect.mjs", "HOST.md", "CHANGELOG.md", "RELEASING.md", "roots.js", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
+    "index.js", "core.js", "suite.js", "SUITE.md", "trace.js", "effect.mjs", "HOST.md", "CHANGELOG.md", "RELEASING.md", "roots.js", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
     "cordis.patch.yml", "README.md", "README.zh.md", "CORE.md", "CORE.zh.md", "example.py", "LICENSE"
   ],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },

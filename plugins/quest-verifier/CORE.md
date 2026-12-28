@@ -53,7 +53,7 @@ Start each process in the approved local workspace. The host creates a private s
 {"schemaVersion":1,"task":"fit-01","run":"0123456789abcdef0123456789abcdef"}
 ```
 
-Use a case-sensitive task ID of 1–64 ASCII letters, digits, hyphens, dots or underscores starting with a letter or digit. Use globally distinct names within one control store, including an owner prefix if necessary. Declare at least one named test or metric. See [evidence limits](README.md#evidence-contract) for supported names, UTF-8 TAP and metric conventions. The schema defines envelopes. Runtime validation also checks finite numbers, filenames, scope and freshness.
+Use a case-sensitive task ID of 1–64 ASCII letters, digits, hyphens, dots or underscores starting with a letter or digit. Use globally distinct names within one control store, including an owner prefix if necessary. Declare a named test, metric or [host-pinned baseline](SUITE.md). A baseline replaces the named-test list. See [evidence limits](README.md#evidence-contract) for supported names, UTF-8 TAP and metric conventions. The schema defines envelopes. Runtime validation also checks finite numbers, filenames, scope and freshness.
 
 | status | ready | CLI exit | Meaning |
 | --- | --- | --- | --- |

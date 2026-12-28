@@ -11,7 +11,7 @@ function sameFile(a,b) {
 }
 
 // Open the same regular file we inspected and read a bounded snapshot.
-export function readText(target,st,limit) {
+export function readBytes(target,st,limit) {
   if (!st.isFile() || st.nlink !== 1 || !samePath(target,fs.realpathSync.native(target)) ||
       !st.size || st.size > limit) throw Error('unsafe file');
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
@@ -21,12 +21,16 @@ export function readText(target,st,limit) {
     const data = Buffer.alloc(st.size+1);
     if (fs.readSync(fd,data,0,data.length,0) !== st.size || !sameFile(st,fs.fstatSync(fd)) ||
         !sameFile(st,fs.lstatSync(target))) throw Error('changed');
-    const text = new TextDecoder('utf-8',{fatal:true}).decode(data.subarray(0,st.size));
-    if (text.includes('\0')) throw Error('invalid text');
-    return text;
+    return data.subarray(0,st.size);
   } finally {
     fs.closeSync(fd);
   }
+}
+
+export function readText(target,st,limit) {
+  const text = new TextDecoder('utf-8',{fatal:true}).decode(readBytes(target,st,limit));
+  if (text.includes('\0')) throw Error('invalid text');
+  return text;
 }
 
 // One host-owned current record per (workspace, task). A rename commits
@@ -43,7 +47,7 @@ export function currentStore(state,workspaceId) {
     if (!state) return memory.get(key);
     const st = fs.lstatSync(key,{throwIfNoEntry:false});
     if (!st) return;
-    const text = readText(key,st,8192);
+    const text = readText(key,st,65536);
     const record = JSON.parse(text);
     if (record?.workspace !== workspaceId || record?.request?.task !== task ||
         record?.request?.schemaVersion !== 1 || !/^[0-9a-f]{32}$/.test(record?.nonce))

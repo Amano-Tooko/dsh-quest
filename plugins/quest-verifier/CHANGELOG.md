@@ -4,6 +4,7 @@ Versioned independently of dsh-quest-service. Entries describe source milestones
 
 ## 0.3.0 · local candidate / 本地候选
 
+- Added optional host-enrolled Node test integrity checks including failing cases and a protected source tree. 普通必测名上限提升至 256，宿主基线另支持完整平铺套件。
 - Added offline audits for host-exported tool traces, repeated writes across runs and authoritative external receipts. Added CLI commands `trace` and `effect`. Preserved the v1 begin/verify contract and DSH entry point.
 - Shared one strict numerical sampler and one effect checker with Quest. Budget admission and recovery journals stay in the Quest service package. The local experimental budget subpath is excluded.
 - 新增离线轨迹回归、跨轮重复写入检查及外部回执核验。兼容原 DSH、CLI、core、只读 MCP。独立测试和打包，预算执行和恢复留在 Quest。

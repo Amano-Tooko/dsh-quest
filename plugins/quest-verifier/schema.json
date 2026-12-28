@@ -15,11 +15,12 @@
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}\\.[a-zA-Z]+$",
           "description": "Single supported basename, no paths or device names."
         },
+        "baseline": {"type":"string","pattern":"^[a-f0-9]{64}$"},
         "tests": {
           "type": "array",
           "uniqueItems": true,
           "minItems": 1,
-          "maxItems": 8,
+          "maxItems": 256,
           "items": {"type":"string","pattern":"^[a-zA-Z0-9_\\u4e00-\\u9fff][a-zA-Z0-9_ \\u4e00-\\u9fff-]{0,47}$"}
         },
         "metrics": {
@@ -33,7 +34,8 @@
           }
         }
       },
-      "anyOf": [{"required":["tests"]},{"required":["metrics"]}]
+      "not": {"required":["tests","baseline"]},
+      "anyOf": [{"required":["tests"]},{"required":["metrics"]},{"required":["baseline"]}]
     },
     "verify": {
       "type": "object",

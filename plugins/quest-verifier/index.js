@@ -38,7 +38,7 @@ const parameters = {
     action:{ type:'string', enum:['begin','check'] },
     task:{ type:'string', description:'Current work task ID, e.g. t123ab.' },
     artifact:{ type:'string', description:'Optional output basename such as result.json. No paths.' },
-    tests:{ type:'array', items:{type:'string'}, description:'1–8 required flat Node test names in tests.tap, e.g. ["smoke"]. Use node --test --test-reporter=tap.' },
+    tests:{ type:'array', items:{type:'string'}, description:'1–256 required flat Node test names in tests.tap, e.g. ["smoke"]. Use node --test --test-reporter=tap.' },
     metrics:{ type:'array', items:{type:'string'}, description:'1–6 mandatory limits in order, e.g. ["val_loss < 0.1"]. Read metrics.log.' },
     run:{ type:'string', description:'For check only. Use the run from begin.' },
   },

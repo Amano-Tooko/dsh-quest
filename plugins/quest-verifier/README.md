@@ -6,6 +6,8 @@ English · [简体中文](README.zh.md) · [Trace and effect audits](HOST.md) ·
 
 Check a fresh artifact, named Node tests and numerical thresholds before handoff. Audit external receipts, successful reads before writes and repeated writes across runs offline. Independently versioned, Node 22+, zero runtime dependencies. The host decides whether to submit. Quest owns coordination, scheduling, budgets, repair, recovery and notifications.
 
+**Protect the full suite** · [Host integration](SUITE.md) pins tests and sources before a repair. A named-test list alone only requires the listed names.
+
 ## Run standalone
 
 Place the local archive in an empty directory. This Python example exercises missing files, absent measurements, equality at a strict limit, repair and superseded runs.
@@ -77,7 +79,7 @@ Hive accepts `report` only together with `done`. A check is `passed`, `failed` o
 ## Evidence contract
 
 - Declare `tests`, `metrics`, or both. Optionally require one fresh nonempty artifact. Use a single ASCII basename starting with a letter or digit, up to 48 letters/digits/underscores/hyphens before the extension. Supported extensions are json, csv, txt, png, bin, zip, pdf, xml, dat, step and stp. No reserved names, links, directories or globs. Existence does not validate contents.
-- For example, add `"tests":["smoke"]` and capture the unmodified stdout of `node --test --test-reporter=tap smoke.test.cjs` as `tests.tap` in the new folder. Use 1–8 unique flat test names of up to 48 letters (ASCII or basic Chinese), digits, spaces, underscores or hyphens. Require a complete Node TAP 13 summary, each required named test and zero failures, cancellations, skips or todos. Avoid nested suites and duplicate names. A file-only pass is insufficient.
+- For example, add `"tests":["smoke"]` and capture the unmodified stdout of `node --test --test-reporter=tap smoke.test.cjs` as `tests.tap` in the new folder. Use 1–256 unique flat test names of up to 48 letters (ASCII or basic Chinese), digits, spaces, underscores or hyphens. Require a complete Node TAP 13 summary, each required named test and zero failures, cancellations, skips or todos. Avoid nested suites and duplicate names. A file-only pass is insufficient.
 - Write `metrics.log` with standalone assignments such as `INFO: val_loss=4e-2 accuracy: 0.93`. Use 1–6 comparisons of up to 80 characters with `< <= > >=`. Identifiers start with an ASCII letter or underscore, allow digits and dots and are at most 31 characters. The last assignment to each exact case-insensitive name wins, including invalid values. Missing, malformed or non-finite values are unverified. Metric numbers in the report follow declaration order.
 - Both text files require UTF-8, up to 256 KiB each. Wait for the producer to finish. Missing output or a measured violation fails. Unsupported or unreadable evidence cannot pass. Check errors require correction, never submission.
 - The tool reads only `quest-evidence/<random-run>/` under the local session's policy-matched workspace. No path or start-time overrides. One active contract per session, at most 256 per plugin instance, valid for one hour. Rechecks read again. A new begin replaces the previous run. Restart, eviction or workspace changes require a new begin. Use a new run for every retry.
