@@ -1,0 +1,25 @@
+{
+  "name": "quest-example-author-template",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal example of a reviewed verification rule",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": "./index.js",
+  "files": [
+    "index.js",
+    "LICENSE",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "dsh-quest-verifier": "^0.4.0-rc.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Amano-Tooko/dsh-quest.git",
+    "directory": "verifiers/author-template"
+  }
+}

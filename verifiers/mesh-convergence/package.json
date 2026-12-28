@@ -1,0 +1,29 @@
+{
+  "name": "quest-example-mesh-convergence",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Three-level synthetic mesh response stability",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": "./index.js",
+  "files": [
+    "index.js",
+    "demo.mjs",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "demo": "node demo.mjs"
+  },
+  "peerDependencies": {
+    "dsh-quest-verifier": "^0.4.0-rc.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Amano-Tooko/dsh-quest.git",
+    "directory": "verifiers/mesh-convergence"
+  }
+}

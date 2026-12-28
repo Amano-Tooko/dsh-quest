@@ -1,6 +1,6 @@
 {
   "name": "dsh-quest-verifier",
-  "version": "0.3.0",
+  "version": "0.4.0-rc.1",
   "description": "Run-scoped evidence checks for local tools, CLI, MCP and DSH Hive handoffs",
   "type": "module",
   "license": "MIT",
@@ -8,6 +8,7 @@
   "exports": {
     ".": "./index.js",
     "./core": "./core.js",
+    "./sdk": "./sdk.js",
     "./suite": "./suite.js",
     "./trace": "./trace.js",
     "./effect": "./effect.mjs",
@@ -16,12 +17,13 @@
   },
   "bin": { "quest-verifier": "./cli.js" },
   "scripts": {
-    "test": "node --test test/trace.mjs test/standalone.mjs test/suite.mjs",
-    "test:pack": "node scripts/packed.mjs"
+    "test": "node --test test/trace.mjs test/standalone.mjs test/suite.mjs test/sdk.mjs",
+    "test:pack": "node scripts/packed.mjs",
+    "test:sdk": "node scripts/examples.mjs"
   },
   "engines": { "node": ">=22" },
   "files": [
-    "index.js", "core.js", "suite.js", "SUITE.md", "trace.js", "effect.mjs", "HOST.md", "CHANGELOG.md", "RELEASING.md", "roots.js", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
+    "index.js", "core.js", "sdk.js", "SDK.md", "SDK.zh.md", "suite.js", "SUITE.md", "trace.js", "effect.mjs", "HOST.md", "CHANGELOG.md", "RELEASING.md", "roots.js", "storage.js", "checks.js", "cli.js", "mcp.js", "schema.json",
     "cordis.patch.yml", "README.md", "README.zh.md", "CORE.md", "CORE.zh.md", "example.py", "LICENSE"
   ],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },

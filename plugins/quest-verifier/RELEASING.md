@@ -16,7 +16,13 @@ npm --prefix plugins/quest-verifier run test:pack --offline
 npm pack ./plugins/quest-verifier --offline --ignore-scripts --json
 ```
 
-Record the exact filename and SHA-256 (PowerShell `Get-FileHash -Algorithm SHA256 -LiteralPath ./dsh-quest-verifier-0.3.0.tgz`). Inspect the manifest. Exclude logs, sample runs, test profiles, deployment secrets, server code and native binaries.
+Record the exact filename and SHA-256 (PowerShell `Get-FileHash -Algorithm SHA256 -LiteralPath ./dsh-quest-verifier-0.4.0-rc.1.tgz`). Inspect the manifest. Exclude logs, sample runs, test profiles, deployment secrets, server code and native binaries.
+
+## Rule SDK · 自定义规则
+
+From the source root, `npm --prefix plugins/quest-verifier run test:sdk --offline` packs and installs the candidate and three separately maintained examples into a clean directory. Inspect `packages.json` and the synthetic receipts. Add `-- --gate` for an isolated strict plan when Quest dependencies are installed. The examples stay private and outside the Verifier archive. Pin audited package hashes separately from the rule declaration digest.
+
+SDK 独立规则包不随主包发布。上述命令生成全新的离线安装、文件清单和哈希，附加参数可验证严格验收。升级前分别审阅包内容、规则版本、协议兼容与信任边界。
 
 ## Integration · 联合复验
 
@@ -24,7 +30,7 @@ With root dependencies installed, set QUEST_VERIFIER_PACKAGE to the absolute pat
 
 ```sh
 node --test tests/quest-verifier-core.mjs tests/quest-verifier.mjs tests/quest-trace-budget.mjs tests/effect-recovery.mjs
-node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.3.0.tgz
+node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.4.0-rc.1.tgz
 node tests/strict-success.mjs
 node examples/07-interruption-recovery/run.mjs
 ```

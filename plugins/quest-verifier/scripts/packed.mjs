@@ -22,7 +22,7 @@ try {
   const files = pkg.files.map(f=>f.path).sort();
   assert.deepEqual(files,[
     'CHANGELOG.md','CORE.md','CORE.zh.md','HOST.md','LICENSE','README.md','README.zh.md',
-    'RELEASING.md','SUITE.md','suite.js','checks.js','cli.js','cordis.patch.yml','core.js','effect.mjs','example.py',
+    'RELEASING.md','sdk.js','SDK.md','SDK.zh.md','SUITE.md','suite.js','checks.js','cli.js','cordis.patch.yml','core.js','effect.mjs','example.py',
     'index.js','mcp.js','package.json','roots.js','schema.json','storage.js','trace.js'
   ].sort());
   npm('install',tgz);
@@ -36,13 +36,14 @@ try {
   node(['--input-type=module','-e',[
     "import assert from 'node:assert/strict';",
     "import {apply} from 'dsh-quest-verifier';",
+    "import {createRuleHost,defineRule} from 'dsh-quest-verifier/sdk';",
     "import {registerSuite,recordSuite} from 'dsh-quest-verifier/suite';",
     "import {createVerifier} from 'dsh-quest-verifier/core';",
     "import {checkTrace, checkTaskTraces} from 'dsh-quest-verifier/trace';",
     "import {checkEffect} from 'dsh-quest-verifier/effect';",
-    "for (const fn of [apply,createVerifier,registerSuite,recordSuite,checkTrace,checkTaskTraces,checkEffect]) assert.equal(typeof fn,'function');",
+    "for (const fn of [apply,createRuleHost,defineRule,createVerifier,registerSuite,recordSuite,checkTrace,checkTaskTraces,checkEffect]) assert.equal(typeof fn,'function');",
   ].join('\n')]);
-  node(['--test',path.join(source,'test/trace.mjs'),path.join(source,'test/standalone.mjs'),path.join(source,'test/suite.mjs')],
+  node(['--test',path.join(source,'test/trace.mjs'),path.join(source,'test/standalone.mjs'),path.join(source,'test/suite.mjs'),path.join(source,'test/sdk.mjs')],
     {env:{...process.env,QUEST_VERIFIER_PACKAGE:installed},stdio:'inherit'});
   console.log('PASS offline',pkg.filename,files.length,'files, SHA-256',sha);
 } finally {

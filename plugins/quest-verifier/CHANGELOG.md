@@ -2,6 +2,11 @@
 
 Versioned independently of dsh-quest-service. Entries describe source milestones and do not imply an npm publication.
 
+## 0.4.0-rc.1 · Local candidate / 本地候选
+
+- Added the host-only `/sdk` v1 entry point with reviewed rule registration, immutable per-run snapshots, three-way checks, evidence references and current receipt validation. Existing CLI, core, MCP and DSH contracts remain unchanged.
+- 增加宿主显式登记、只读复核、超时与错轮保护。独立降雨、网格和作者模板包留在仓库规则目录。严格验收通过临时 Quest 计划演示，未改变服务默认行为。
+
 ## 0.3.0 · 2026-12-28
 
 - Added optional host-enrolled Node test integrity checks including failing cases and a protected source tree. 普通必测名上限提升至 256，宿主基线另支持完整平铺套件。
