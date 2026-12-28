@@ -139,6 +139,10 @@ codex mcp get quest
 
 ---
 
+## Quest Verifier
+
+[独立验收包](plugins/quest-verifier/README.zh.md) 可离线核验本轮产物、测试、数值指标、外部操作回执与工具调用轨迹，无需启动 Quest 服务。支持 JavaScript、CLI、只读 MCP 和 DSH。宿主决定是否交单，Quest 负责调度、[调用预算](docs/TASK-BUDGET.md)、自动修复、[中断恢复](docs/EFFECT-RECOVERY.md)及通知。
+
 ## 更多
 
 - **DSH Super Kanban** · [把指定节点的回执导出到看板任务卡](docs/SUPER-KANBAN.md)（手动快照，仅限支持回执的 DSH 看板）。

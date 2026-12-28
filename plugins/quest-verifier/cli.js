@@ -48,6 +48,13 @@ function decode(data) {
 
 async function main(args) {
   const [op,flag,stateDir] = args;
+  if (op === 'effect' && args.length === 1) {
+    const {checkEffectInput} = await import('./effect.mjs');
+    const {value} = await frames(false).next();
+    const report = checkEffectInput(value);
+    write(report);
+    return {passed:0,failed:1,unverified:2}[report.status] ?? 3;
+  }
   if (op==='trace' && args.length===3) {
     const {checkTrace}=await import('./trace.js');
     const {value}=await frames(false).next();

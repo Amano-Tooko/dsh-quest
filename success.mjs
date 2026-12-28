@@ -4,6 +4,8 @@
 // （piml 实测 165 条失败里 121 条是这类误报，占 73%）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { compareMetric as cmp, finite as finiteToken, strictSamples } from './plugins/quest-verifier/checks.js';
+export { strictSamples };
 //
 // 背景：PLAN-TEMPLATE 一直要求 AI 写「成功判据」（如 `日志尾含"训练完成"且 5 分钟内有 .pt 产出`），
 // 但 2026-09-13 之前判定器根本不读它 —— 字段只是被解析进 node.success 就没人用，成了装饰品。
@@ -114,13 +116,6 @@ function lookupMetric(metrics, name) {
   return null;
 }
 
-function cmp(value, op, threshold) {
-  if (op === '<') return value < threshold;
-  if (op === '<=') return value <= threshold;
-  if (op === '>') return value > threshold;
-  return value >= threshold;
-}
-
 const escRe = (s) => String(s).replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 /** glob（*.pt / out.npz）→ 匹配文件名的正则。注意必须带上扩展名匹配，否则 *.pt 会匹配一切。 */
 const globToRe = (g) => new RegExp('^' + String(g).toLowerCase().split('*').map(escRe).join('.*') + '$');
@@ -178,13 +173,6 @@ export function checkClaims(claims, ctx) {
 // Strict opt-in is a closed subset of success. Never silently discard the
 // unrecognised half of a sentence, infer an OR, or merge two different paths.
 const strictComparison = new RegExp('^' + CMP_RE.source + '$');
-const numericToken = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-function finiteToken(s) {
-  if (!numericToken.test(s)) return;
-  const n = Number(s);
-  if (!Number.isFinite(n) || (n === 0 && /[1-9]/.test(s.split(/[eE]/)[0]))) return;
-  return n;
-}
 
 export function parseStrictClaims(src) {
   if (typeof src !== 'string' || !src.trim() || src.length > 300 || /[\r\n]/.test(src)) return null;
@@ -212,23 +200,6 @@ export function parseStrictClaims(src) {
     claims.total++;
   }
   return claims;
-}
-
-// One bounded pass. Only the last assignment to the exact identifier counts.
-// Keep malformed assignments too: a previous finite sample cannot rescue NaN.
-export function strictSamples(text, conditions) {
-  const values = new Map(conditions.map(c => [c.metric.toLowerCase(), undefined]));
-  if (!values.size) return values;
-  // Only consume the key and separator. The apparent value of any label
-  // (e.g. "stage: accuracy=...") may itself contain the next assignment.
-  const assignment = /(?:^|[\s,;|([{])([a-z_][\w.]{0,30})[ \t]*[:=](?=[ \t]*([^\s,;|)\]}]*)(,\d)?)/gi;
-  for (const m of text.matchAll(assignment)) {
-    const key = m[1].toLowerCase();
-    if (!values.has(key)) continue;
-    // A comma inside an unseparated numeric token is ambiguous.
-    values.set(key, m[3] ? undefined : finiteToken(m[2]));
-  }
-  return values;
 }
 
 export function checkStrictSuccess(success, ctx) {

@@ -1,7 +1,7 @@
-// The numeric grammar and non-consuming sample scan are adapted from
-// Quest success.mjs (5c0b7b3). Keep this bundle independent of the service.
+// Shared by Quest strict success and standalone verification. Keep this
+// module pure so both tarballs can ship the same rules without dependencies.
 const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-function finite(s) {
+export function finite(s) {
   if (!number.test(s)) return;
   const value = Number(s);
   if (!Number.isFinite(value) || (value === 0 && /[1-9]/.test(s.split(/[eE]/)[0]))) return;
@@ -13,6 +13,10 @@ const compare = new Map([
   ['>', (x,y) => x > y], ['>=', (x,y) => x >= y],
 ]);
 
+export function compareMetric(value, op, threshold) {
+  return compare.get(op)?.(value, threshold) === true;
+}
+
 export function parseMetric(s) {
   if (typeof s !== 'string' || s.length > 80 || /[\r\n]/.test(s)) return;
   const match = /^([a-z_][\w.]{0,30})[ \t]*(<=?|>=?)[ \t]*(\S+)$/i.exec(s);
@@ -21,8 +25,9 @@ export function parseMetric(s) {
   if (value !== undefined) return { key:match[1].toLowerCase(), op:match[2], value };
 }
 
-export function metricChecks(text, claims) {
-  const samples = new Map(claims.map(c => [c.key, undefined]));
+export function strictSamples(text, claims) {
+  const samples = new Map(claims.map(c => [c.key ?? c.metric.toLowerCase(), undefined]));
+  if (!samples.size) return samples;
   // Peek at the value so "INFO: loss=..." cannot swallow the inner key.
   // Leave ':' available as a boundary even without a space. Bound the
   // lookahead so a long chain of labels cannot cause quadratic scanning.
@@ -31,10 +36,15 @@ export function metricChecks(text, claims) {
     const key = match[1].toLowerCase();
     if (samples.has(key)) samples.set(key, match[3] || match[2].length > 80 ? undefined : finite(match[2]));
   }
+  return samples;
+}
+
+export function metricChecks(text, claims) {
+  const samples = strictSamples(text, claims);
   return claims.map(({key, op, value}) => {
     const got = samples.get(key);
     if (got === undefined) return ['skipped', 'Metric missing or invalid'];
-    return compare.get(op)(got, value)
+    return compareMetric(got, op, value)
       ? ['passed', 'Last sample meets threshold']
       : ['failed', 'Last sample outside threshold'];
   });

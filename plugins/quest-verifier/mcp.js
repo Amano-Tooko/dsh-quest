@@ -1,5 +1,7 @@
 // Narrow stdio transport. The server gets only the read function, and
 // exposes no starter, configuration, session, filesystem, or action tools.
+import { createRequire } from 'node:module';
+const {version} = createRequire(import.meta.url)('./package.json');
 const versions = ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'];
 const tool = {
   name:'quest_verify',
@@ -35,7 +37,7 @@ export async function serve(requests,write,verify) {
       if (typeof params?.protocolVersion !== 'string') { error(-32602,'Invalid params'); continue; }
       const protocolVersion = versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0];
       phase = 'init';
-      reply({protocolVersion,capabilities:{tools:{}},serverInfo:{name:'quest-verifier',version:'0.2.0'}});
+      reply({protocolVersion,capabilities:{tools:{}},serverInfo:{name:'quest-verifier',version}});
     } else if (phase !== 'ready') error(-32600,'Initialize first');
     else if (method === 'tools/list') reply({tools:[tool]});
     else if (method === 'tools/call') {

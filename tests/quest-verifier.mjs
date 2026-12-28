@@ -5,7 +5,9 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { apply } from '../plugins/quest-verifier/index.js';
+const { apply } = await import(process.env.QUEST_VERIFIER_PACKAGE
+  ? pathToFileURL(path.join(process.env.QUEST_VERIFIER_PACKAGE,'index.js'))
+  : '../plugins/quest-verifier/index.js');
 
 const task='tab123', metrics=['val_loss < 0.1'];
 const passed='passed',failed='failed',skipped='skipped';

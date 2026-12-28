@@ -1,10 +1,23 @@
 # Quest Verifier
 
-**0.2.0 本地候选** · [独立 API、JSON v1、CLI、Python 与只读 MCP](CORE.zh.md) · [Python 示例](example.py)
+**0.3.0 本地候选** · [独立 API、JSON v1、CLI、Python 与只读 MCP](CORE.zh.md) · [Python 示例](example.py)
 
-包默认入口保留 DSH 适配。其他宿主可直接导入 `dsh-quest-verifier/core`。下文为 DSH 使用说明。
+[English](README.md) · 简体中文 · [轨迹与外部回执](HOST.md) · [变更记录](CHANGELOG.md) · [测试与发布](RELEASING.md)
 
-[English](README.md) · 简体中文
+用可复查的证据判断本轮是否达标。检查新产物、Node 测试和数值阈值，也能离线核查外部操作回执、写前读取和跨轮重复写入。独立版本，Node 22+，零运行时依赖。交单权由宿主保留，Quest 负责任务协作、调度、预算执行、修复、恢复和通知。
+
+## 独立运行
+
+把本地候选包放进空目录，运行下面两行。Python 示例依次演示缺产物、缺指标、恰好等于阈值、修正通过及旧轮次失效。
+
+```sh
+npm install --offline --ignore-scripts --no-audit --no-fund ./dsh-quest-verifier-0.3.0.tgz
+python node_modules/dsh-quest-verifier/example.py
+```
+
+宿主可用 `dsh-quest-verifier/core`，轨迹和回执分别使用 `/trace` 和 `/effect`。通过需本轮身份匹配、传输成功、状态 passed 且 ready 为 true。核验只读。仅跨进程 begin 在工作区外的宿主控制目录创建或替换本轮记录。证据由可信宿主提供，工具无法识别伪造的日志或漏报的调用。
+
+## DSH 与蜂巢
 
 供 [dsh-Go 蜂巢](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/design/agent-hive.md) 的 DSH 成员在交单前核对本轮产物、测试和数值指标。只注册一个只读工具 `quest_verify`，检查过程离线运行，无需启动 Quest 服务、填写令牌或安装完整版插件。
 
@@ -16,7 +29,7 @@
 
 ```sh
 npm pack ./plugins/quest-verifier --ignore-scripts
-dsh plugin --profile web add --offline ./dsh-quest-verifier-0.2.0.tgz
+dsh plugin --profile web add --offline ./dsh-quest-verifier-0.3.0.tgz
 ```
 
 选择实际承载 DSH 成员的 profile。加载该配置后新开成员，确认工具列表有 `quest_verify`。本地包管理器可能需要预先准备缓存。卸载用 `dsh plugin --profile web remove dsh-quest-verifier`，不会清理你的验收资料。无需修改 dsh-Go 或完整版 Quest。
@@ -72,7 +85,7 @@ node -e "const fs=require('node:fs'),p='FOLDER',v=(0.7-0.5)**2; fs.mkdirSync(p,{
 
 ```sh
 node --test tests/quest-verifier.mjs
-node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.2.0.tgz
+node tools/check-quest-verifier-host.mjs ./dsh-quest-verifier-0.3.0.tgz
 ```
 
 第二项在 `qa/` 内新建临时 DSH 配置，使用回环地址和合成输入，结束时从临时配置卸载。使用真实 DSH 会话和工具管线，不调用模型。蜂巢采用上游进程内夹具模拟参与者，未覆盖 Android 真机。

@@ -42,7 +42,7 @@ const after = await op.attempt(payload, sendOnce)
 console.log(after.state === 'verified' ? 'ORDER_VERIFIED' : 'ORDER_NOT_CONFIRMED')
 ```
 
-即使正常收到 ACK，初次写入也需要单独核对。由可信人员或只读适配器读取 `op.handoff()`，再调用 `await op.reconcile(lookup)`。lookup 接收包含 operation、round、nonce、sha256 的对象，按稳定业务操作查询完整记录集。它应从权威记录本身取得各字段，禁止用查询条件补齐返回值。核对实际内容的 SHA-256。仅收完整、唯一、身份与内容完全对应且结论已终结的数组。只读查询不执行派单。结果写入本地凭据后，需要明确重派原门控节点重新验收。重新派发使用新的 requestId，之后重放这次请求沿用该 id。
+即使正常收到 ACK，初次写入也需要单独核对。由可信人员或只读适配器读取 `op.handoff()`，再调用 `await op.reconcile(lookup)`。lookup 接收包含 operation、round、nonce、sha256 的对象，按稳定业务操作查询完整记录集。它应从权威记录本身取得各字段，禁止用查询条件补齐返回值。核对实际内容的 SHA-256。回查结果应逐条仅保留 `operation`、`round`、`nonce`、`sha256` 和 `outcome`，不可过滤重复记录。额外字段、缺少字段或未知结果均不放行。使用与独立 Verifier 相同的 `checkEffect` 判据。仅收完整、唯一、身份与内容完全对应且结论已终结的数组。只读查询不执行派单。结果写入本地凭据后，需要明确重派原门控节点重新验收。重新派发使用新的 requestId，之后重放这次请求沿用该 id。
 
 | 状态 | 能确定的事实 | 操作 |
 |---|---|---|

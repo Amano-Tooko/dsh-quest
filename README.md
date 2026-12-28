@@ -153,6 +153,10 @@ Open the [local dashboard](http://127.0.0.1:3110/dashboard). Look for `42` in th
 
 ---
 
+## Quest Verifier
+
+The [standalone verifier](plugins/quest-verifier/README.md) checks artifacts, tests, metrics, external receipts and tool traces offline without a Quest service. Use JavaScript, CLI, read-only MCP or DSH. Hosts decide when to submit. Quest handles orchestration, [call budgets](docs/TASK-BUDGET.md), automatic repairs, [recovery](docs/EFFECT-RECOVERY.md) and notifications.
+
 <a id="更多"></a>
 
 ## More

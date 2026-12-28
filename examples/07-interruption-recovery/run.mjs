@@ -150,6 +150,10 @@ try {
   const ticket = prepareEffect(ws, {operation:'sample-order', round:'round-01', goal:'Record order and generate report', payload});
   const effect = openEffect(ws,ticket);
   fs.writeFileSync(path.join(ws,'sample.json'), JSON.stringify({ticket,port:mockPort,payload}));
+  // Mirror the library's relative import in the disposable sandbox.
+  const rules = path.join(tmp,'plugins','quest-verifier');
+  fs.mkdirSync(rules,{recursive:true});
+  fs.copyFileSync(source('../../plugins/quest-verifier/effect.mjs'), path.join(rules,'effect.mjs'));
   fs.copyFileSync(source('../../lib/effect-recovery.mjs'), path.join(ws,'effect-recovery.mjs'));
   fs.copyFileSync(source('./effect.mjs'), path.join(ws,'effect.mjs'));
   if (process.argv.includes('--false-claim')) {
