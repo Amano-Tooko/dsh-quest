@@ -17,7 +17,11 @@ python node_modules/dsh-quest-verifier/example.py
 
 宿主可用 `dsh-quest-verifier/core`，轨迹和回执分别使用 `/trace` 和 `/effect`。通过需本轮身份匹配、传输成功、状态 passed 且 ready 为 true。核验只读。仅跨进程 begin 在工作区外的宿主控制目录创建或替换本轮记录。证据由可信宿主提供，工具无法识别伪造的日志或漏报的调用。
 
-## DSH 与蜂巢
+Quest Verifier 面向各类 AI Agent，按预设规则离线核验任务产物、测试结果和数值指标，无需启动 Quest 服务。
+
+**接入方式** · 当前公开版本提供 DSH 插件。适用于其他工作流的 CLI、JavaScript API 和只读 MCP 接口已在本地测试，尚未发布。
+
+## DSH 插件
 
 供 [dsh-Go 蜂巢](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/design/agent-hive.md) 的 DSH 成员在交单前核对本轮产物、测试和数值指标。只注册一个只读工具 `quest_verify`，检查过程离线运行，无需启动 Quest 服务、填写令牌或安装完整版插件。
 

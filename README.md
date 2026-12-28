@@ -49,26 +49,32 @@
 
 ## Quest modules
 
-![Quest connects Workflow, Teams and Workbench with Verifier, Recovery and Budget](assets/quest-map-en.svg)
+![Quest connects Workflow, Teams and Workbench with Verifier, Recovery and Repair Budget](assets/quest-map-en.svg)
 
 | Module | What it does |
 | --- | --- |
 | [Workflow](PLAN-TEMPLATE.md) | Run independent jobs in parallel. Start training only after the simulation data passes its checks. |
 | [Teams](#codex-team) | Assign workers and a read-only reviewer. Follow each task back to the chat that requested it. |
 | [Workbench](#demo) | Inspect jobs, logs and receipts by workspace. Open a frozen task to see which dependency failed. |
-| [**Verifier**](#quest-verifier) | Check artifacts, tests, metrics and tool traces offline. Runs independently of the Quest service. |
-| [Recovery](docs/EFFECT-RECOVERY.md) | Retry a failed computation within a limit. Pause guarded writes with uncertain outcomes for a read-only check. |
-| [Budget](docs/TASK-BUDGET.md) | Let the host reserve a task’s step, retry and spending allowances before calling a tool. |
+| [**Verifier**](#quest-verifier) | Check agent outputs, test results and metrics offline without running the Quest service. |
+| [Recovery](docs/GUIDE.md) | Hold dependent tasks when a check fails. With automatic repair enabled, rerun the failed node and check it again. |
+| [Repair budget](docs/GUIDE.md) | Set `fix_budget` to cap repair attempts per node and hand the task back to a human when the limit is reached. |
 
 **Integrations** · [MCP](README-MCP.md) · [dsh-Go](plugins/dsh-go-quest/) · [Orca](plugins/orca-quest/) · [QQ Bridge](https://github.com/Amano-Tooko/qq-bridge-work)
 
 ## Quest Verifier
 
-A training job exits successfully. Did it meet the target? For a rule of `val_loss < 0.1`, a measured value of `0.08` **passes**, `0.10` **fails**, and a missing measurement is **unverified**. The host decides whether the next task can start.
+Quest Verifier is designed for AI agents across frameworks. It checks evidence from the current run against your acceptance criteria. For example, a training job exits cleanly with a target of `val_loss < 0.1`. A value of `0.08` **passes**, `0.10` **fails**, and a missing measurement stays **unverified**.
+
+Verification is read-only. The host decides whether to submit. To block downstream tasks automatically, enable strict checks in a Quest plan.
+
+[DSH plugin installation and example](plugins/quest-verifier/README.md) · [Strict checks in Quest](docs/STRICT-SUCCESS.md)
 
 [Try the standalone package](plugins/quest-verifier/README.md) · [CLI, JavaScript and MCP](plugins/quest-verifier/CORE.md) · [Audit tool calls and receipts](plugins/quest-verifier/HOST.md)
 
 > **Source preview** · Verifier 0.3.0, guarded writes and host budgets are local candidates. Use Node.js 22+ for Verifier. The host supplies trusted traces, billing data and read-only access to external results. The published Quest 0.15.0 already supports [strict task checks](docs/STRICT-SUCCESS.md).
+
+[Host call budgets](docs/TASK-BUDGET.md) · [External effect recovery](docs/EFFECT-RECOVERY.md)
 
 <a id="codex-team"></a>
 

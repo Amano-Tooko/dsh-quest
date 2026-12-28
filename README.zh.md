@@ -43,26 +43,32 @@
 
 ## Quest 模块导航
 
-![Quest 连接任务编排、团队协作、工作台、独立验收、故障恢复和任务预算](assets/quest-map-zh.svg)
+![Quest 连接任务编排、团队协作、工作台、独立验收、故障恢复和修复预算](assets/quest-map-zh.svg)
 
 | 模块 | 能做什么 |
 | --- | --- |
 | [任务编排](PLAN-TEMPLATE.md) | 并行运行独立任务。比如先跑多个仿真工况，数据验收通过后再启动训练。 |
 | [团队协作](#codex-team) | 为开发和只读审核分配不同权限，将每个任务的回执送回派单对话。 |
 | [工作台](#demo) | 按工作区查看任务、日志和回执。节点被冻结时，查看哪个上游依赖出了问题。 |
-| [**独立验收**](#quest-verifier) | 离线核对产物、测试、指标和工具调用轨迹。可脱离 Quest 服务单独使用。 |
-| [故障恢复](docs/EFFECT-RECOVERY.md) | 在次数限制内修复并重跑失败的计算节点。受保护的外部写入结果不明时，暂停并只读核查。 |
-| [任务预算](docs/TASK-BUDGET.md) | 宿主在调用工具前按任务预留额度，限制步数、重试次数和费用。 |
+| [**独立验收**](#quest-verifier) | 离线核验 AI Agent 提交的产物、测试结果和数值指标，无需启动 Quest 服务。 |
+| [故障恢复](docs/GUIDE.md) | 暂停依赖失败结果的任务。启用自动修复后，重新运行失败节点并再次验收。 |
+| [修复预算](docs/GUIDE.md) | 用 `fix_budget` 限制节点的自动修复次数，达到上限后交给人工处理。 |
 
 **接入方式** · [MCP](README-MCP.md) · [dsh-Go](plugins/dsh-go-quest/) · [Orca](plugins/orca-quest/) · [QQ 桥](https://github.com/Amano-Tooko/qq-bridge-work)
 
 ## Quest Verifier
 
-训练程序正常退出，指标达标了吗？假设验收条件是 `val_loss < 0.1`，测得 `0.08` 则**通过**，测得 `0.10` 则**失败**，没有测量值则**无法验证**。由接入方决定是否放行下一步。
+Quest Verifier 面向各类 AI Agent，依据本轮执行证据判断任务是否达标。以模型训练为例，程序正常退出，验收条件是 `val_loss < 0.1`。测得 `0.08` 则**通过**，测得 `0.10` 则**失败**，缺少指标则**未核实**。
+
+Verifier 只读核查，由接入方决定是否交单。要自动暂停下游任务，可在 Quest 计划中启用严格验收。
+
+[DSH 插件安装与示例](plugins/quest-verifier/README.zh.md) · [Quest 严格验收](docs/STRICT-SUCCESS.md)
 
 [独立安装与示例](plugins/quest-verifier/README.zh.md) · [CLI、JavaScript 和 MCP](plugins/quest-verifier/CORE.zh.md) · [核查调用轨迹与外部回执](plugins/quest-verifier/HOST.md)
 
 > **源码预览** · Verifier 0.3.0、外部写入保护和宿主预算仍是本地候选功能。Verifier 需要 Node.js 22+。调用轨迹、计费数据和外部结果的只读查询由接入方提供。已发布的 Quest 0.15.0 可使用[严格验收](docs/STRICT-SUCCESS.md)。
+
+[宿主调用预算](docs/TASK-BUDGET.md) · [外部写入中断恢复](docs/EFFECT-RECOVERY.md)
 
 <a id="codex-team"></a>
 

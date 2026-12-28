@@ -17,7 +17,11 @@ python node_modules/dsh-quest-verifier/example.py
 
 Use `dsh-quest-verifier/core` for evidence, `/trace` and `/effect` for host audits. Require a bound current run, successful transport, passed and ready=true. Verification is read-only. Only a persistent begin creates or replaces the host's current record outside the workspace. The host must supply trustworthy evidence. Forged logs and omitted calls cannot be detected reliably.
 
-## DSH and Hive
+Quest Verifier is designed for AI agents across frameworks. It checks artifacts, test results and metrics offline against your criteria without a running Quest service.
+
+**Integration options** · The public version provides a DSH plugin. The standalone CLI, JavaScript API and read-only MCP interface for other workflows have been tested locally and are pending release.
+
+## DSH plugin
 
 A read-only DSH tool for members of a [dsh-Go Hive](https://github.com/ccch1mneyyy/dsh-Go/blob/main/docs/design/agent-hive.md). Check this attempt's files, test results and numerical limits before handing off a task. No Quest service, tokens, account, network requests, or other plugins are needed for the checks.
 
