@@ -20,6 +20,7 @@
   <a href="#quest-map">Module map</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
+  <a href="https://go.chimneys.ai/p/dsh-go-quest">Install via DSH Go Market</a> &nbsp;·&nbsp;
   <a href="plugins/orca-quest/">Orca plugin</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">Issues</a>
 </p>
@@ -131,7 +132,7 @@ Use Node.js 20 or later and npm. Choose one setup path.
 | --- | --- |
 | **DeepSeek Harness (DSH)** | Run `npx dsh-quest-service install` and select components in the [browser wizard](docs/INSTALLER.md#english). [Manual setup](#manual-setup-from-source). |
 | **Codex** | Use the script below to install the workflow plugin, Skill and MCP server. |
-| **dsh-Go** | [Quest for dsh-Go](plugins/dsh-go-quest/) shows job progress, verification results and blocked steps on your phone. Use a separate DSH Web profile on the Quest host. |
+| **DSH Go** | [Install Quest from the DSH Go Market](https://go.chimneys.ai/p/dsh-go-quest) for a read-only view of task progress, verification results and blocked steps on your phone. Run Quest on the remote host. If you use the full plugin, choose a separate DSH Web profile. [Setup guide](plugins/dsh-go-quest/) |
 | **Orca** | [Install the Quest plugin](plugins/orca-quest/). Orca can enable its MCP server for new workspaces by default. Under **Settings → MCP servers → From plugins**, limit it to trusted agents and workspaces. Keep only one Quest connection active. |
 | Other MCP clients | Configure `mcpServers` using the [MCP guide](README-MCP.md). |
 

@@ -7,14 +7,14 @@ A job can exit with code 0 and still leave a required file missing. Open the blo
 ## Quick start
 
 1. Check the desktop Web profile with `dsh plugin --profile web list`. If it already uses the full `dsh-quest` plugin, keep that installation and use a separate profile or disposable DSH home for this bundle.
-2. In the chosen profile, install **Quest** from the dsh-Go market when available, or run `dsh plugin --profile web add dsh-go-quest@0.1.0` on the host. Reload that profile.
+2. In the chosen profile, [install Quest from the DSH Go Market](https://go.chimneys.ai/p/dsh-go-quest), or run `dsh plugin --profile web add dsh-go-quest@0.1.0` on the host. Reload that profile.
 3. Connect to the host in dsh-Go, open a session with a working directory and ask it to “Call only quest_verdicts. Show progress and explain any blocked steps.” Open the Quest workflow panel and tap a node for details. Query again after switching folders.
 
 To remove this bundle, run `dsh plugin --profile web remove dsh-go-quest` and reload the profile. For a local build, run `npm pack --ignore-scripts` inside this directory, then use `dsh plugin --profile web add --offline /absolute/path/dsh-go-quest-0.1.0.tgz` with the resulting archive.
 
 ## 在手机上查看验收结果
 
-先在电脑上运行 [Quest 服务](https://github.com/Amano-Tooko/dsh-quest/blob/main/README.zh.md)，用同一用户的 DSH Web 配置安装插件并重新加载。手机通过 dsh-Go 连接这台电脑。无需向公网开放 Quest 端口，也无需将令牌复制到手机。已装完整版的用户请保留原配置，在另一个测试环境试用本插件。
+先在电脑上运行 [Quest 服务](https://github.com/Amano-Tooko/dsh-quest/blob/main/README.zh.md)，用同一用户的 DSH Web 配置[从 DSH Go 商城安装 Quest](https://go.chimneys.ai/p/dsh-go-quest)，然后重新加载配置。手机通过 dsh-Go 连接这台电脑。无需向公网开放 Quest 端口，也无需将令牌复制到手机。已装完整版的用户请保留原配置，在另一个测试环境试用本插件。
 
 在绑定工作目录的会话里发送「只调用 quest_verdicts，查看工作流进度和冻结原因」。点开「工作流」里的冻结节点，查看前置步骤和退出码。在电脑上修复问题并重试后，点「刷新」核对结果。聊天里的旧卡片保留查询时的状态。切换目录后请重新查询。
 

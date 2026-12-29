@@ -16,6 +16,7 @@
   <a href="#quest-map">模块导航</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
+  <a href="https://go.chimneys.ai/p/dsh-go-quest">从 DSH Go 商城安装</a> &nbsp;·&nbsp;
   <a href="plugins/orca-quest/">Orca 插件</a> &nbsp;·&nbsp;
   <a href="https://github.com/Amano-Tooko/dsh-quest/issues">反馈</a>
 </p>
@@ -121,7 +122,7 @@ Windows 11 用户可以直接点托盘图标，查看进度、处理提醒或切
 | --- | --- |
 | **DeepSeek Harness (DSH)** | 运行 `npx dsh-quest-service install`，按[浏览器向导](docs/INSTALLER.md)选择组件。也可[手动安装](docs/GUIDE.md#manual-setup)。 |
 | **Codex** | 用下方脚本安装工作流插件、Skill 和 MCP 服务。 |
-| **dsh-Go** | [Quest 手机只读插件](plugins/dsh-go-quest/)可以查看进度、验收结果和节点冻结原因。在运行 Quest 的电脑上用独立的 DSH Web 配置安装。 |
+| **DSH Go** | [从 DSH Go 商城安装 Quest](https://go.chimneys.ai/p/dsh-go-quest)，在手机上只读查看任务进度、验收结果和节点冻结原因。远程主机需运行 Quest 服务。已装完整版时，请使用独立的 DSH Web 配置。[配置说明](plugins/dsh-go-quest/) |
 | **Orca** | [安装 Quest 插件](plugins/orca-quest/)。Orca 可能默认对新工作区启用它的 MCP 服务。请在 **设置 → MCP servers → From plugins** 中仅向受信任的 Agent 和工作区开放。已有手动配置时只保留一个 Quest 连接。 |
 | 其他 MCP 客户端 | 按 [MCP 指南](README-MCP.md) 配置 `mcpServers`。 |
 
