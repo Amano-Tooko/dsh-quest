@@ -236,7 +236,7 @@ export function installGo(ctx, read, raw, {runtimeStrip=false}={}) {
     publish(ws ? 'Quest · 查询中' : '请先查询本会话 Quest 状态');
     if (!ws) return;
     let delay=10000, version;
-    const failure=v=>v?.accessDenied?'Quest · 无权查看当前工作区':
+    const failure=v=>v?.error==='absent'?'未接入 Quest · 可独立验收':v?.accessDenied?'Quest · 无权查看当前工作区':
       v?.unsupported?'Quest · 服务不支持此视图':'Quest · 连接中断，服务暂不可用';
     const query = (params) => read('/api/workbench?ws='+encodeURIComponent(ws)+'&'+params,ac.signal);
     async function poll() {
@@ -345,7 +345,9 @@ export function installGo(ctx, read, raw, {runtimeStrip=false}={}) {
   return (exec, track) => {
     const session=exec?.agent?.session;
     const id=session?.header?.id, agent=exec?.agent?.id;
-    if (typeof id!=='string' || !id.trim() || id!==agent) {
+    if (track===false || exec?.host!==undefined || typeof id!=='string' || !id.trim() || id!==agent ||
+        (session.id!==undefined && session.id!==id) ||
+        (session.cwd!=null && session.header.cwd!=null && session.cwd!==session.header.cwd)) {
       // Revoke only identities named by this execution. No global fallback.
       for (const key of new Set([agent,id])) {
         revoke(key);
@@ -355,6 +357,11 @@ export function installGo(ctx, read, raw, {runtimeStrip=false}={}) {
     const dir=session?.cwd ?? session?.header?.cwd;
     const ws=typeof dir==='string' && path.isAbsolute(dir) ? dir : undefined;
     if (!ws) return revoke(id);
+    // null only invalidates changed bindings, false explicitly revokes access.
+    if (track===null) {
+      if(addresses.get(id)?.ws!==ws) revoke(id);
+      return;
+    }
     if (addresses.get(id)?.ws!==ws) {
       addresses.get(id)?.controller.abort();
       addresses.set(id,{ws,controller:new AbortController()});

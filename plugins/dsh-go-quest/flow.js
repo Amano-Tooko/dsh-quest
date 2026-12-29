@@ -232,6 +232,7 @@ export function createWorkflow(addresses,read) {
   return {begin,publish,register,dispose:()=>listeners.clear()};
 }
 export function projection(data,ws) {
+  if (data?.error==='absent') return [undefined,'此主机未接入 Quest，仍可调用 quest_go_verify 独立验收'];
   if (data?.error) return [undefined, data.accessDenied?'无权读取 Quest 工作区':
     data.unsupported?'服务不支持此查询或工作区不可用，请检查 Quest 版本和工作区':
     'Quest 连接中断或服务暂不可用，请重试'];

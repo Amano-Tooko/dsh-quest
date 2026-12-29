@@ -32,7 +32,7 @@ export async function checkHost({cli,upstream,ws,token,baseUrl,home,expected,hub
     const quest=path.join(mods,id);
     fs.mkdirSync(quest);
     for (const file of ['package.json',...JSON.parse(fs.readFileSync(path.join(dir,'package.json'))).files]) {
-      fs.copyFileSync(path.join(file==='PLAN-TEMPLATE.md'?ROOT:dir,file),path.join(quest,file));
+      fs.cpSync(path.join(file==='PLAN-TEMPLATE.md'?ROOT:dir,file),path.join(quest,file),{recursive:true});
     }
     // Configure the disposable profile only. Never load an existing DSH home.
     fs.appendFileSync(path.join(quest,'cordis.patch.yml'),'\n      config:\n        baseUrl: '+JSON.stringify(baseUrl)+'\n');
@@ -42,7 +42,7 @@ export async function checkHost({cli,upstream,ws,token,baseUrl,home,expected,hub
   write(probe,'package.json',{name:'quest-probe',type:'module',version:'0.0.0',main:'index.js',dsh:{bundle:{patch:'./cordis.patch.yml'}}});
   write(probe,'cordis.patch.yml','- insert:\n    - id: probe\n      name: quest-probe\n');
   write(probe,'index.js',`import fs from 'node:fs';
-export const inject=['tools'];
+export const inject=['tools','agents'];
 export function apply(ctx){
   setTimeout(async()=>{
     const file=new URL('./probe.json',import.meta.url);
@@ -51,8 +51,19 @@ export function apply(ctx){
       if (${JSON.stringify(pkg)}==='dsh-go-quest' && ['quest_plan','quest_cancel','quest_dispatch'].some(k=>ctx.tools.registered(k)))
         throw Error('Unexpected write tool');
       if (${!!coexist} && !ctx.tools.registered('quest_plan')) throw Error('Missing legacy tool');
+      if (${JSON.stringify(pkg)}==='dsh-go-quest') {
+        const independent=ctx.tools.registered('quest_go_verify');
+        const {agent}=await ctx.agents.create({sessionId:'session-'+crypto.randomUUID(),meta:{cwd:process.cwd()}});
+        const begun=await independent.execute({action:'begin',task:'local',metrics:['accuracy >= 0.9']},{agent});
+        if (!begun.run) throw Error('Independent verification not available');
+        const result=await independent.execute({action:'check',task:'local',run:begun.run},{agent});
+        if (result.status!=='unverified'||result.ready) throw Error('Independent missing metric');
+      }
       const id=${JSON.stringify(id)};
-      const v=await tool.execute({}, {agent:{id,session:{header:{id,cwd:process.cwd()}}}});
+      const exec=${JSON.stringify(pkg)}==='dsh-go-quest'
+        ? await ctx.agents.create({sessionId:id,meta:{cwd:process.cwd()}})
+        : {agent:{id,session:{header:{id,cwd:process.cwd()}}}};
+      const v=await tool.execute({}, {agent:exec.agent});
       fs.writeFileSync(file,JSON.stringify({card:tool.output.presentationMeta({},v),notice:v.notice}));
     }catch(e){fs.writeFileSync(file,JSON.stringify({error:e.name}))}
   },2000)
@@ -110,7 +121,7 @@ net.Socket.prototype.connect=function(...args){
       const items=id=>Object.values(list.plugins.find(p=>p.pkg===id).contributes).flat();
       assert.equal(items('dsh-quest').filter(x=>x.ready).length,5);
       const dormant=items('dsh-go-quest');
-      assert.equal(dormant.length,5);
+      assert.equal(dormant.length,6);
       assert.ok(dormant.every(x=>!x.ready && !x.live && !x.tappable),JSON.stringify(dormant));
       console.log('PASS real DSH co-install conflict, preserved full dsh-quest only',coexist);
       return;

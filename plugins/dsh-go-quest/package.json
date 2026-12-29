@@ -1,7 +1,7 @@
 {
   "name": "dsh-go-quest",
-  "version": "0.1.0",
-  "description": "Track Quest jobs and see which missing output blocked a later step, even after exit code 0. Read-only. Requires Quest on the remote DSH host. Use a separate profile from the full dsh-quest plugin.",
+  "version": "0.4.0",
+  "description": "Check files, tests and metrics in DSH Web with or without Quest. See evidence gaps and blocked workflow steps on your phone. Read-only. Use a separate profile from the full dsh-quest plugin.",
   "license": "MIT",
   "homepage": "https://github.com/Amano-Tooko/dsh-quest",
   "type": "module",
@@ -21,7 +21,9 @@
     "go.js",
     "flow.js",
     "panel.js",
-    "LICENSE"
+    "LICENSE",
+    "verify.js",
+    "verifier"
   ],
   "dsh": {
     "bundle": {
@@ -49,6 +51,15 @@
         }
       ],
       "panels": [
+        {
+          "id": "verification",
+          "title": "Quest · 独立验收",
+          "placement": [
+            "session.tab",
+            "chat.panel"
+          ],
+          "presentation": "sheet"
+        },
         {
           "id": "members",
           "title": "Quest · 多智能体",

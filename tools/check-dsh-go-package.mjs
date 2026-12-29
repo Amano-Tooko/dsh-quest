@@ -30,8 +30,19 @@ const report=await inspect(entry,{packument,tarball,advisories:{},fetcher:()=>as
 assert.equal(report.status,'passed',JSON.stringify(report.denials));
 assert.equal(report.dshGo.adapted,true);
 const {files}=await unpack(tarball);
-assert.deepEqual([...files.keys()].sort(),['LICENSE','README.md','cordis.patch.yml','flow.js','go.js','index.js','package.json','panel.js']);
+assert.deepEqual([...files.keys()].sort(),['LICENSE','README.md','cordis.patch.yml','flow.js','go.js','index.js','package.json','panel.js','verifier/checks.js','verifier/core.js','verifier/count.js','verifier/roots.js','verifier/sdk.js','verifier/storage.js','verifier/suite.js','verify.js']);
 const manifest=JSON.parse(files.get('package.json'));
+assert.equal(manifest.name,entry.name);
+assert.equal(manifest.version,entry.version);
+assert.equal(manifest.description,entry.summary.en);
+const verifier=fs.readFileSync(path.join(root,'qa/dsh-quest-verifier-0.4.0.tgz'));
+assert.equal(createHash('sha256').update(verifier).digest('hex'),
+  'b74924ffc7493225e9d5c734c910a8a1fa4a794ec44ac614b1dcb0234ee719f1','Use the original npm Verifier tarball');
+const official=await unpack(verifier);
+for(const f of ['core.js','checks.js','storage.js','roots.js','sdk.js','suite.js']){
+  assert.deepEqual(files.get('verifier/'+f),official.files.get(f),f);
+}
+console.log('PASS six runtime modules identical to published dsh-quest-verifier 0.4.0');
 assert.equal(manifest.license,'MIT');
 assert.equal(manifest.dependencies,undefined);
 assert.equal(manifest.scripts,undefined);
@@ -39,7 +50,7 @@ assert.equal(manifest.dshGo.title,'Quest');
 assert.match(files.get('cordis.patch.yml').toString(),/id: quest-go\s+name: dsh-go-quest\s*$/);
 for (const content of files.values())
   assert.doesNotMatch(content.toString(),/\b[A-Z]:[\\/]|[\\/]Users[\\/]|[\\/]home[\\/]|[?&]token=|BEGIN PRIVATE KEY|\bgh[pousr]_[\w]{20,}/i);
-const brief={sha,market:'offline fixtures only; no registry/advisory lookup',risk:report.risk,adapted:report.dshGo,files:[...files.keys()]};
+const brief={sha,market:'offline fixtures only; no registry/advisory lookup',risk:report.risk,evidence:report.evidence,adapted:report.dshGo,files:[...files.keys()]};
 console.log('PASS offline schema + market inspect',JSON.stringify(brief));
 
 const lab=fs.mkdtempSync(path.join(out,'verify-')), home=path.join(lab,'.dsh');
@@ -56,12 +67,10 @@ run(npm,['install','--offline','--no-audit','--no-fund','--ignore-scripts',tar])
 const dir=path.join(lab,'node_modules',name);
 for (const [key,bytes] of files) assert.deepEqual(fs.readFileSync(path.join(dir,key)),bytes);
 console.log('PASS npm install from tarball, fresh empty offline cache, byte match');
-const prior=path.join(lab,'prior');
-fs.cpSync(dir,prior,{recursive:true});
-const older='0.1.0-rc.0';
-fs.writeFileSync(path.join(prior,'package.json'),JSON.stringify({...manifest,version:older}));
-run(npm,['pack','--offline','--ignore-scripts'],prior);
-const previous=path.join(prior,name+'-'+older+'.tgz');
+const older='0.1.0';
+const previous=path.join(root,'qa',name+'-'+older+'.tgz');
+assert.equal(createHash('sha256').update(fs.readFileSync(previous)).digest('hex'),
+  'd051d1a28a873d5fefd2d216889d6152dd249d97630c865d5b6e76fa4ea60956','Use the original npm 0.1.0 tarball');
 const profile=path.join(home,'profiles/web');
 const plugin=(...args)=>run(cli,['plugin','--profile','web',...args]);
 const checkProfile=target=>{
@@ -77,10 +86,9 @@ add(tar,version);
 remove();
 add(previous,older);
 add(tar,version);
-remove();
 add(previous,older);
 remove();
-console.log('PASS real DSH CLI profile add, repeat, remove, upgrade and rollback (synthetic older version)');
+console.log('PASS real DSH CLI profile add, repeat, remove, upgrade and rollback (published 0.1.0)');
 
 const legacy=path.join(root,'dsh-plugin');
 const mobile=await import(pathToFileURL(path.join(dir,'index.js')));
@@ -92,7 +100,7 @@ function host() {
 }
 const ctx=host();
 mobile.apply(ctx);mobile.apply(ctx);
-assert.deepEqual([...ctx.names],['quest_verdicts']);
+assert.deepEqual([...ctx.names].sort(),['quest_go_verify','quest_verdicts']);
 ctx.close();
 const other=host();
 full.apply(other);mobile.apply(other);

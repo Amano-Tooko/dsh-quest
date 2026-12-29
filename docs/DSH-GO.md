@@ -1,12 +1,12 @@
 # Quest × dsh-Go 只读预览
 
-电脑运行 DSH 和 Quest，手机连接电脑的 DSH 对话。插件在电脑上访问 Quest 的回环地址。手机自己的 localhost 指向手机。能从星空组网打开工作台，只能证明网页可达。
+手机连接电脑的 DSH Web 对话即可进行独立验收。查看工作流时插件另在电脑上访问 Quest 的回环地址。手机自己的 localhost 指向手机。能从星空组网打开工作台，只能证明网页可达。
 
 ## Quest 手机只读候选包
 
 [主机安装与卸载](../plugins/dsh-go-quest/README.md) · [复现与验收](DSH-GO-CANDIDATE.md)
 
-独立包 `dsh-go-quest` 只注册 `quest_verdicts`。下文的 `quest_status`、Web 插件及可选工作台链接属于原有完整版。已有 `dsh-quest` 的用户请保留原配置，另用隔离主机配置试用。两者都需要电脑上的 Quest 服务。
+独立包 `dsh-go-quest` 0.4.0 注册 `quest_go_verify` 和 `quest_verdicts`。前者可独立核对本轮产物、Node TAP 和指标，后者查询 Quest 工作流。下文的 `quest_status`、Web 插件及可选工作台链接属于原有完整版。已有 `dsh-quest` 的用户请保留原配置，另用隔离主机配置试用。独立验收不需要服务，可以与 `dsh-quest-verifier` 的 `quest_verify` 共存。各入口的轮次相互独立。
 
 ## 对话中的入口
 

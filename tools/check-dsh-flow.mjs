@@ -1,5 +1,6 @@
 // Real local Quest processes, synthetic workspaces, no accounts or model.
 // node tools/check-dsh-flow.mjs [path/to/server.mjs] [path/to/upstream/dsh-Go] [path/to/dsh/lib/bin.js]
+// Test sessions are bound to the temporary sandbox only.
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -15,7 +16,7 @@ const pkg=mobile?'dsh-go-quest':'dsh-quest';
 import {createWorkflow, project, projection} from '../dsh-plugin/flow.js';
 import {statusInbox} from '../lib/status-inbox.mjs';
 
-const {validateJsonSchemaValue}=createRequire(new URL('../dsh-plugin/index.js',import.meta.url))('@deepseek-ai/dsh-tools');
+const {validateJsonSchemaValue}=createRequire(process.env.DSH_TEST_CLI || new URL('../dsh-plugin/index.js',import.meta.url))('@deepseek-ai/dsh-tools');
 const server=process.argv[2]?path.resolve(process.argv[2]):SERVER;
 const upstream=process.argv[3] && path.resolve(process.argv[3]);
 const version=JSON.parse(fs.readFileSync(path.join(path.dirname(server),'package.json'))).version;
@@ -24,7 +25,7 @@ const out=path.join(ROOT,'qa',mobile?'go-q3':'go-q2',server===SERVER?'candidate'
 fs.mkdirSync(out,{recursive:true});
 const sessionId='session-q2';
 const scope={sessionId};
-const exec=cwd=>({agent:{id:sessionId,session:{header:{id:sessionId,cwd}}}});
+const exec=cwd=>({agent:{id:sessionId,session:{id:sessionId,header:{id:sessionId,cwd}}}});
 const fixture=net.createServer();
 await new Promise(resolve=>fixture.listen(0,'127.0.0.1',resolve));
 const {port}=fixture.address();
@@ -64,10 +65,10 @@ function host(token) {
     fs.mkdirSync(path.dirname(file),{recursive:true});
     fs.writeFileSync(file,token);
   }
-  apply({tools:{register(t){tools[t.name]=t}},inject:(_,fn)=>fn({
+  apply({sandboxPolicy:{resolve:({session:s})=>({sessionId:s.id,workspaceRoot:s.header.cwd})},tools:{register(t){tools[t.name]=t}},inject:(_,fn)=>fn({
     dshGo:{strip:register,panel:register,dock:register},on:(_,cb)=>clean.push(cb),
   })},{token,baseUrl});
-  if (mobile) assert.deepEqual(Object.keys(tools),['quest_verdicts']);
+  if (mobile) assert.deepEqual(Object.keys(tools).sort(),['quest_go_verify','quest_verdicts']);
   const watch=(id,sc)=>{
     let last;
     clean.push(defs[id].data(sc,x=>last=x));
@@ -99,7 +100,7 @@ async function native() {
   const bridge=Object.fromEntries(['strip','panel','dock'].map(k=>[k,(...args)=>core.service[k].call({ctx:caller},...args)]));
   let tool,dispose;
   try {
-    apply({tools:{register(t){if(t.name==='quest_verdicts')tool=t}},
+    apply({sandboxPolicy:{resolve:({session:s})=>({sessionId:s.id,workspaceRoot:s.header.cwd})},tools:{register(t){if(t.name==='quest_verdicts')tool=t}},
       inject:(_,fn)=>fn({on:(_,cb)=>dispose=cb,dshGo:bridge})},{token:s.token,baseUrl});
     const panel=core.feed(pkg,'workflow','panel',normalizeScope(scope),'zh-CN');
     const other=core.feed(pkg,'workflow','panel',normalizeScope({sessionId:'other'}),'zh-CN');

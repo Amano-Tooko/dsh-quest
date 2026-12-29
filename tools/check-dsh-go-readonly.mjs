@@ -1,5 +1,6 @@
 // Offline failure injection against the *installed* package. No production home or sockets.
 import assert from 'node:assert/strict';
+// Test sessions are bound to the temporary sandbox only.
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -12,10 +13,11 @@ process.env.HOME=process.env.USERPROFILE=lab;
 const {apply}=await import(pathToFileURL(path.join(dir,'index.js')));
 const id='session-alpha', scope={sessionId:id};
 const A=path.join(lab,'private A'),B=path.join(lab,'private B');
-const exec=(cwd,agent=id)=>({agent:{id:agent,session:{header:{id,cwd}}}});
+const exec=(cwd,agent=id)=>({agent:{id:agent,session:{id,header:{id,cwd}}}});
 const definitions={}, close=[], tools=[], seen=[];
 const register=(key,d)=>{definitions[key]=d};
-const host={tools:{register:t=>tools.push(t)},inject:(_,cb)=>cb({
+fs.mkdirSync(A);fs.mkdirSync(B);
+const host={sandboxPolicy:{resolve:({session:s})=>({sessionId:s.id,workspaceRoot:s.header.cwd})},tools:{register:t=>tools.push(t)},inject:(_,cb)=>cb({
   dshGo:{panel:register,strip:register,dock:register},on:(_,f)=>close.push(f),
 })};
 let mode,hold,late;
@@ -40,8 +42,8 @@ globalThis.fetch=async (raw,init)=>{
   return Response.json({plan:{workspace:mode==='wrong'?B:ws,nodes:ws===A?[n]:[]}});
 };
 apply(host);
-assert.deepEqual(tools.map(t=>t.name),['quest_verdicts']);
-const tool=tools[0];
+assert.deepEqual(tools.map(t=>t.name).sort(),['quest_go_verify','quest_verdicts']);
+const tool=tools.find(t=>t.name==='quest_verdicts');
 function watch(name) {
   let last;
   close.push(definitions[name].data(scope,x=>{seen.push(x);last=x}));
@@ -54,10 +56,13 @@ const query=async (cwd=A,agent=id)=>{
   return v;
 };
 try {
-  assert.match((await query()).notice,/无权/);
+  assert.match((await query()).notice,/未接入 Quest.*独立验收/);
   assert.equal(calls.length,0);
   fs.mkdirSync(path.join(lab,'.dsh/quests'),{recursive:true});
   fs.writeFileSync(path.join(lab,'.dsh/quests/.token'),'TEST_FIXTURE');
+  mode='denied';
+  assert.match((await query()).notice,/无权/);
+  assert.equal(calls.pop().url.pathname,'/api/ping');
   mode='old';
   assert.match((await query()).notice,/不支持/);
   assert.equal(calls.length,1);
@@ -107,9 +112,9 @@ try {
   assert.match(strip,/中断/);
   assert.equal(panel().rows.length,0);
   const other=[];
-  apply({tools:{register:t=>other.push(t)}},{baseUrl:'https://example.invalid'});
+  apply({sandboxPolicy:{resolve:({session:s})=>({sessionId:s.id,workspaceRoot:s.header.cwd})},tools:{register:t=>other.push(t)}},{baseUrl:'https://example.invalid'});
   const before=calls.length;
-  assert.match((await other[0].execute({},exec(A))).notice,/无权/);
+  assert.match((await other.find(t=>t.name==='quest_verdicts').execute({},exec(A))).notice,/无权/);
   assert.equal(before,calls.length);
   for (const {url,init} of calls) {
     assert.equal(url.origin,'http://127.0.0.1:3110');

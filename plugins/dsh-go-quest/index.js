@@ -1,4 +1,4 @@
-// The pack script copies the three shared UI modules next to this entry.
+import {installVerification} from './verify.js';
 // Standalone, read-only DSH tool descriptor. No full Quest plugin or install hooks.
 import {readFile} from 'node:fs/promises';
 import {existsSync, readFileSync} from 'node:fs';
@@ -9,11 +9,11 @@ import {card, installGo, summarize} from './go.js';
 import {caption, flowProperties, projection} from './flow.js';
 
 export const name = 'dsh-go-quest';
-export const inject = ['tools'];
+export const inject = ['tools','sandboxPolicy'];
 const active = new WeakSet();
 
 function occupied(ctx) {
-  if (active.has(ctx.tools) || ctx.tools.registered?.('quest_verdicts') ||
+  if (active.has(ctx.tools) || ctx.tools.registered?.('quest_go_verify') || ctx.tools.registered?.('quest_verdicts') ||
       ctx.tools.registered?.('quest_plan')) return true;
   // Check the profile before either tool provider starts (including pnpm links).
   // Never load JS from the unrelated namesake on npm.
@@ -44,7 +44,7 @@ function reader(config) {
       if (url.pathname === '/api/workbench/hub' && !/^session-[\w-]{1,120}$/.test(session||'')) return denied;
       let token;
       try { token = (await readFile(join(homedir(),'.dsh','quests','.token'),'utf8')).trim(); }
-      catch { return denied; }
+      catch (e) { return e.code==='ENOENT'?{error:'absent'}:denied; }
       if (!token) return denied;
       const timeout=AbortSignal.timeout(url.pathname==='/api/workbench/resource'?21000:4000);
       const get=path=>fetch(base+path,{method:'GET',redirect:'error',cache:'no-store',
@@ -68,13 +68,14 @@ function reader(config) {
 
 export function apply(ctx,config={}) {
   if (occupied(ctx)) {
-    ctx.logger?.warn?.('Quest is already installed. Use one Quest plugin per profile.');
+    ctx.logger?.warn?.('Quest Go disabled. Keep full dsh-quest and dsh-go-quest in separate profiles. Standalone Verifier can coexist.');
     return;
   }
   active.add(ctx.tools);
   ctx.on?.('dispose',()=>active.delete(ctx.tools));
   const read=reader(config);
   const bind=installGo(ctx,read,undefined,{runtimeStrip:true});
+  const observe=installVerification(ctx,config,bind);
   ctx.tools.register({
     name:'quest_verdicts',
     description:'Read the current session’s Quest workflow, verification and freeze reasons. 只读查询本会话的工作流进度、验收及冻结原因。',
@@ -94,6 +95,10 @@ export function apply(ctx,config={}) {
       ].filter(Boolean).join('\n')}],
     },
     async execute(_,exec) {
+      if (!observe(exec) || exec.signal?.aborted) {
+        bind(exec,false);
+        return {notice:'当前会话未绑定可核对的工作区'};
+      }
       let signal,record;
       const ws=bind(exec,(s,begin)=>{signal=s;record=begin()});
       if (!ws) return {notice:'当前会话未绑定可核对的工作区'};

@@ -1,4 +1,5 @@
 // Real Quest processes + installed bundle. No phone, model or production profile.
+// Test sessions are bound to the temporary sandbox only.
 import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -31,7 +32,7 @@ try {
   fs.writeFileSync(path.join(auth,'.token'),s.token);
   let tool;
   const register=(key,value)=>{defs[key]=value};
-  apply({tools:{register:t=>tool=t},inject:(_,cb)=>cb({on:(_,fn)=>clean.push(fn),
+  apply({sandboxPolicy:{resolve:({session:s})=>({sessionId:s.id,workspaceRoot:s.header.cwd})},tools:{register(t){if(t.name==='quest_verdicts')tool=t}},inject:(_,cb)=>cb({on:(_,fn)=>clean.push(fn),
     dshGo:{panel:register,strip:register,dock:register,on(){}}})},{baseUrl:'http://127.0.0.1:'+port});
   async function run(group,steps) {
     const ws=s.ws[group],q='?ws='+encodeURIComponent(ws);
@@ -66,7 +67,7 @@ try {
       let overview,flow,strip;
       const off=[defs.progress(scope,x=>strip=x.text),
         defs.overview.data(scope,x=>overview=x),defs.workflow.data(scope,x=>flow=x)];
-      const got=await tool.execute({},{agent:{id,session:{header:{id,cwd:ws}}}});
+      const got=await tool.execute({},{agent:{id,session:{id,header:{id,cwd:ws}}}});
       const expected='最近验收 · '+label;
       assert.equal(got.summary.result,expected,group+' '+node+' summary');
       assert.equal(got.flow.passed,passed);
