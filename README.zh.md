@@ -1,4 +1,4 @@
-<p align="center"><a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong></p>
+<p align="center"><a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> · <a href="https://github.com/Amano-Tooko/dsh-quest/blob/main/CONTRIBUTING.md#zh">贡献指南</a> · <a href="https://github.com/Amano-Tooko/dsh-quest/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22">认领新手任务</a></p>
 
 <p align="center">
   <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · AI 任务编排与验收" width="640"></a>

@@ -1,6 +1,6 @@
 <!-- mcp-name: io.github.Amano-Tooko/dsh-quest -->
 
-<p align="center"><strong>English</strong> &nbsp;·&nbsp; <a href="README.zh.md">简体中文</a></p>
+<p align="center"><strong>English</strong> &nbsp;·&nbsp; <a href="README.zh.md">简体中文</a> · <a href="https://github.com/Amano-Tooko/dsh-quest/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/Amano-Tooko/dsh-quest/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22">Good first issues</a></p>
 
 <p align="center">
   <a href="#quick-start"><img src="assets/quest-cover-en.png" alt="dsh-quest · AI task orchestration. Run in the background. Verify every step." width="640"></a>
