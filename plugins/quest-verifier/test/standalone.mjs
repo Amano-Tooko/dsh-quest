@@ -127,3 +127,14 @@ test('in-memory tests require real complete TAP, failures stay red and partial e
   fs.writeFileSync(path.join(folder,'tests.tap'),'TAP version 13\n# pass 1\n');
   assert.equal((await api.verify(req)).status,'unverified');
 });
+test('conflicting applied and not-applied receipts are unverified in either order',()=>{
+  const conflict = {...receipt,outcome:'not-applied'};
+  for (const rows of [[receipt,conflict],[conflict,receipt]]) {
+    const result = checkEffect(expected,rows);
+    assert.equal(result.status,'unverified');
+    assert.equal(result.ready,false);
+    const cliResult = cli(['effect'],JSON.stringify({schemaVersion:1,expected,rows}),2);
+    assert.equal(cliResult.status,'unverified');
+    assert.equal(cliResult.ready,false);
+  }
+});
