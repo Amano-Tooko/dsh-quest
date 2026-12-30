@@ -8,10 +8,10 @@
 
 <a id="现有-ai-agent-的可靠任务执行层"></a>
 
-<h3 align="center">Quest · Multi-agent workflows with independent checks</h3>
+<h3 align="center">Quest · Coordinate an agent swarm and verify each handoff</h3>
 
 <p align="center">
-  Assign work to agents, run independent tasks in parallel and check the results before the next step starts.<br>Use Quest to coordinate the whole workflow, or run <a href="#quest-verifier">Quest Verifier</a> on its own.
+  A lead session assigns work by role. Agents run independent tasks in parallel, and the lead reviews the receipts before the next step.<br>Use Quest to coordinate the whole workflow, or run <a href="#quest-verifier">Quest Verifier</a> on its own.
 </p>
 
 <p align="center">
@@ -221,6 +221,13 @@ Then edit `~/.dsh/quests/quest-config.json` (notification sink; off by default) 
 For DSH: link/copy `dsh-plugin/` into your profile and add `"dsh-quest"` to `dsh.profile.bundles`; copy `presets/quest-worker` and `presets/quest-fixer` into `~/.dsh/.agent-presets/`.
 
 </details>
+
+## Thanks to our contributors
+
+- [Yheo-Nr1](https://github.com/Yheo-Nr1) tested how conflicting receipts affect recovery in both arrival orders [#6](https://github.com/Amano-Tooko/dsh-quest/pull/6).
+- [wilsonccccc](https://github.com/wilsonccccc) added the TensorBlock MCP Index badge [#1](https://github.com/Amano-Tooko/dsh-quest/pull/1).
+
+[All contributors](https://github.com/Amano-Tooko/dsh-quest/graphs/contributors) · [How to contribute](https://github.com/Amano-Tooko/dsh-quest/blob/main/CONTRIBUTING.md)
 
 <details>
 <summary><strong>Star history</strong></summary>

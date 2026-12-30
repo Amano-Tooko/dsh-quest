@@ -4,10 +4,10 @@
   <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · AI 任务编排与验收" width="640"></a>
 </p>
 
-<h3 align="center">Quest · 多 Agent 协作与独立验收</h3>
+<h3 align="center">Quest · 多智能体协作（Agent Swarm）与独立验收</h3>
 
 <p align="center">
-  让多个 Agent 并行处理任务，由主对话核对回执，按验收结果决定下一步。<br>用 Quest 管理完整工作流，也可以单独使用 <a href="#quest-verifier">Quest Verifier</a> 验收已有任务。
+  主对话按角色和权限派单，多个 Agent 并行处理独立任务。主对话核对回执后，再决定是否进入下一步。<br>用 Quest 管理完整工作流，也可以单独使用 <a href="#quest-verifier">Quest Verifier</a> 验收已有任务。
 </p>
 
 <p align="center">
@@ -160,6 +160,13 @@ codex mcp get quest
 - **许可** · [MIT](LICENSE)
 
 如果 Quest 帮你跑通了工作流，欢迎点个 Star，或在 [Issues](https://github.com/Amano-Tooko/dsh-quest/issues) 分享你的使用场景。
+
+## 感谢贡献者
+
+- [Yheo-Nr1](https://github.com/Yheo-Nr1) 验证了两份相互矛盾的回执按不同顺序到达时的恢复行为 [#6](https://github.com/Amano-Tooko/dsh-quest/pull/6)。
+- [wilsonccccc](https://github.com/wilsonccccc) 添加了 TensorBlock MCP Index 徽章 [#1](https://github.com/Amano-Tooko/dsh-quest/pull/1)。
+
+[全部贡献者](https://github.com/Amano-Tooko/dsh-quest/graphs/contributors) · [参与贡献](https://github.com/Amano-Tooko/dsh-quest/blob/main/CONTRIBUTING.md)
 
 <details>
 <summary><strong>Star 趋势</strong></summary>
