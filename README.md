@@ -2,21 +2,17 @@
 
 <p align="center"><strong>English</strong> &nbsp;·&nbsp; <a href="README.zh.md">简体中文</a> · <a href="https://github.com/Amano-Tooko/dsh-quest/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/Amano-Tooko/dsh-quest/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22">Good first issues</a></p>
 
-<p align="center">
-  <a href="#quick-start"><img src="assets/quest-cover-en.png" alt="dsh-quest · AI task orchestration. Run in the background. Verify every step." width="640"></a>
-</p>
+# Quest · Run agents in parallel and check their work
 
-<a id="现有-ai-agent-的可靠任务执行层"></a>
+In a Quest agent swarm, the lead assigns work and reviews receipts. In this example, integration tests wait for both agents. A failed check blocks the release.
 
-<h3 align="center">Quest · Coordinate an agent swarm and verify each handoff</h3>
+[![API and UI work in parallel. A missing refund status blocks release until the UI is fixed and tests pass.](assets/quest-handoff-en.gif)](https://amano-tooko.github.io/dsh-quest/en/?case=build)
 
-<p align="center">
-  A lead session assigns work by role. Agents run independent tasks in parallel, and the lead reviews the receipts before the next step.<br>Use Quest to coordinate the whole workflow, or run <a href="#quest-verifier">Quest Verifier</a> on its own.
-</p>
+**[Try the release workflow](https://amano-tooko.github.io/dsh-quest/en/?case=build)** · [Which of 50 cases is missing?](#quest-verifier) · [Recover a lost order receipt](examples/07-interruption-recovery)
 
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><strong>App release demo</strong></a> · <a href="#codex-team">Multi-agent example</a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
+  <a href="#codex-team">Multi-agent example</a> · <a href="#examples">Examples</a> · <a href="#demo">Dashboard</a> &nbsp;·&nbsp;
   <a href="#quest-map">Module map</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan example</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP guide</a> &nbsp;·&nbsp;
@@ -35,13 +31,7 @@
   <a href="https://www.tensorblock.co/mcp/servers/github-amano-tooko-dsh-quest-a95ab611"><img alt="Indexed on TensorBlock MCP Index" src="https://mcp-index.tensorblock.co/v1/servers/github-amano-tooko-dsh-quest-a95ab611/badge.svg"></a>
 </p>
 
----
-
-<p align="center">
-  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
-  <sub>Step through a failed integration test, a retry and packaging. Synthetic data only. <a href="https://amano-tooko.github.io/dsh-quest/en/?case=simulation">Engineering simulation</a></sub>
-</p>
-<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
+The animation illustrates a sample workflow. Run the [parallel join](examples/02-workflow) and [retry](examples/03-failure-recovery) examples to see when downstream work starts.
 
 <a id="为什么用-quest"></a>
 
@@ -65,9 +55,17 @@
 
 ## Quest Verifier
 
-Quest Verifier is designed for AI agents across frameworks. It checks evidence from the current run against your acceptance criteria. For example, a training job exits cleanly with a target of `val_loss < 0.1`. A value of `0.08` **passes**, `0.10` **fails**, and a missing measurement stays **unverified**.
+**50 results, 49 distinct cases.** Two agents submitted case 17 and both skipped case 23. This custom rule compares IDs against the plan, then checks the corrected batch.
 
-Verification is read-only. The host decides whether to submit. To block downstream tasks automatically, enable strict checks in a Quest plan.
+[![Duplicate 17 and missing 23 fail the check. Each expected ID appears once in the corrected batch.](assets/quest-coverage-en.gif)](examples/case-coverage.mjs)
+
+Run [the rule](examples/case-coverage.mjs) from a checkout with Node.js 22+. No server required.
+
+```sh
+node examples/case-coverage.mjs
+```
+
+This rule checks ID coverage only. Quest Verifier reads the evidence for the current run. The host decides whether to submit. Enable strict checks in a Quest plan to block dependent tasks automatically.
 
 [DSH plugin installation and example](plugins/quest-verifier/README.md) · [Strict checks in Quest](docs/STRICT-SUCCESS.md)
 
@@ -95,6 +93,12 @@ For live Codex sessions, workers start read-only. An administrator can enable sc
 <a id="可视化工作台与-windows-托盘"></a>
 
 ## Workbench and Windows tray
+
+<p align="center">
+  <a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>Step through a failed integration test, a retry and packaging. Synthetic data only. <a href="https://amano-tooko.github.io/dsh-quest/en/?case=simulation">Engineering simulation</a></sub>
+</p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/en/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
 
 **New in 0.15.0** · Open [Multi-agent](docs/AGENT-HUB.md) on the host computer to switch between Codex and DSH, pick a workspace and see its main chat, teams and jobs. To keep a report from running when a metric is missing, enable [strict checks](docs/STRICT-SUCCESS.md) on the preceding step. With `strict_success: true` and `success: val_loss < 0.1`, a clean exit without a value blocks the report. Existing plans keep their current behavior.
 

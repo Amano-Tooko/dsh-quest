@@ -1,18 +1,16 @@
 <p align="center"><a href="README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> · <a href="https://github.com/Amano-Tooko/dsh-quest/blob/main/CONTRIBUTING.md#zh">贡献指南</a> · <a href="https://github.com/Amano-Tooko/dsh-quest/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22good+first+issue%22">认领新手任务</a></p>
 
-<p align="center">
-  <a href="#快速开始--quick-start"><img src="assets/quest-cover.png" alt="dsh-quest · AI 任务编排与验收" width="640"></a>
-</p>
+# Quest · 多个 Agent 并行干活，谁来验收？
 
-<h3 align="center">Quest · 多智能体协作（Agent Swarm）与独立验收</h3>
+在 Quest 的多 Agent 协作中，主对话负责派单和核对回执。下面这个例子里，前后端都交付后才跑集成测试，测试失败就暂停发布。
 
-<p align="center">
-  主对话按角色和权限派单，多个 Agent 并行处理独立任务。主对话核对回执后，再决定是否进入下一步。<br>用 Quest 管理完整工作流，也可以单独使用 <a href="#quest-verifier">Quest Verifier</a> 验收已有任务。
-</p>
+[![前后端并行开发，集成测试拦下漏掉退款状态的版本。修复后重测通过，发布任务启动。](assets/quest-handoff-zh.gif)](https://amano-tooko.github.io/dsh-quest/?case=build)
+
+**[试跑发布流程](https://amano-tooko.github.io/dsh-quest/?case=build)**　·　[50 份结果少了哪一组？](#quest-verifier)　·　[订单回执丢了怎么办？](examples/07-interruption-recovery)
 
 <p align="center">
   <a href="#快速开始--quick-start">快速开始</a> &nbsp;·&nbsp;
-  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><strong>应用发布流水线</strong></a> · <a href="#codex-team">多 Agent 协作</a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
+  <a href="#codex-team">多 Agent 协作</a> · <a href="#examples">示例</a> · <a href="#demo">控制台</a> &nbsp;·&nbsp;
   <a href="#quest-map">模块导航</a> &nbsp;·&nbsp;
   <a href="PLAN-TEMPLATE.md">Plan 示例</a> &nbsp;·&nbsp;
   <a href="README-MCP.md">MCP 指南</a> &nbsp;·&nbsp;
@@ -31,13 +29,7 @@
   <a href="https://www.tensorblock.co/mcp/servers/github-amano-tooko-dsh-quest-a95ab611"><img alt="Indexed on TensorBlock MCP Index" src="https://mcp-index.tensorblock.co/v1/servers/github-amano-tooko-dsh-quest-a95ab611/badge.svg"></a>
 </p>
 
----
-
-<p align="center">
-  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
-  <sub>点击「下一步」，看集成测试失败后，Quest 如何暂停后续任务、重试并完成打包。演示使用模拟数据。 <a href="https://amano-tooko.github.io/dsh-quest/?case=simulation">工程仿真实验室</a></sub>
-</p>
-<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img src="assets/workbench.gif" width="100%" alt="Quest · workflow, verification and recovery"></a></p>
+本图是模拟流程。分别运行[并行汇合](examples/02-workflow)和[失败后重试](examples/03-failure-recovery)示例，可检查下游任务何时真正启动。
 
 <a id="为什么用-quest"></a>
 <a id="quest-map"></a>
@@ -59,9 +51,17 @@
 
 ## Quest Verifier
 
-Quest Verifier 面向各类 AI Agent，依据本轮执行证据判断任务是否达标。以模型训练为例，程序正常退出，验收条件是 `val_loss < 0.1`。测得 `0.08` 则**通过**，测得 `0.10` 则**失败**，缺少指标则**未核实**。
+**50 份结果，只有 49 个工况。** 两个 Agent 都交了第 17 组，谁也没交第 23 组。下面这条自定义规则逐个核对计划编号，补齐后再验一次。
 
-Verifier 只读核查，由接入方决定是否交单。要自动暂停下游任务，可在 Quest 计划中启用严格验收。
+[![第 17 组重复、第 23 组缺失，验收失败。补跑后每组恰好一次，编号检查通过。](assets/quest-coverage-zh.gif)](examples/case-coverage.mjs)
+
+在仓库根目录用 Node.js 22+ 运行[这条规则](examples/case-coverage.mjs)，无需启动服务。
+
+```sh
+node examples/case-coverage.mjs
+```
+
+这条规则只检查编号覆盖情况。Quest Verifier 只读核验本轮证据，是否交付由宿主决定。要自动暂停下游任务，可在计划中启用严格验收。
 
 [DSH 插件安装与示例](plugins/quest-verifier/README.zh.md) · [Quest 严格验收](docs/STRICT-SUCCESS.md)
 
@@ -88,6 +88,12 @@ Verifier 只读核查，由接入方决定是否交单。要自动暂停下游�
 <a id="demo"></a>
 
 ## 可视化工作台与 Windows 托盘
+
+<p align="center">
+  <a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img alt="Open Live Demo" src="https://img.shields.io/badge/Live_Demo-Open_Workbench-007d73?style=for-the-badge"></a><br>
+  <sub>点击「下一步」，看集成测试失败后，Quest 如何暂停后续任务、重试并完成打包。演示使用模拟数据。 <a href="https://amano-tooko.github.io/dsh-quest/?case=simulation">工程仿真实验室</a></sub>
+</p>
+<p align="center"><a href="https://amano-tooko.github.io/dsh-quest/?case=build"><img src="assets/workbench.gif" width="100%" alt="工作台中的任务流程、验收与恢复"></a></p>
 
 **0.15.0 新增** · 在本机打开[多智能体工作台](docs/AGENT-HUB.md)，选择 Codex 或 DSH，再按工作区查看主对话、成员和任务。如果只想在指标达标后生成报告，给上游节点开启[严格验收](docs/STRICT-SUCCESS.md)。例如，设置 `strict_success: true` 和 `success: val_loss < 0.1` 后，即使程序正常退出，缺少指标也会冻结报告。旧计划默认保持原有行为。
 
